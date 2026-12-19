@@ -1,0 +1,20 @@
+# --- bulk preservation sweep (pi-agent 2026-12-19): OS junk, caches, venvs, build dirs ---
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+node_modules/
+.npm/
+.parcel-cache/
+.next/
+coverage/
+.nyc_output/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+target/
+*.tsbuildinfo

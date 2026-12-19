@@ -1,0 +1,35 @@
+# play.ce-net.com — Open-Source Games, Multi-Publisher Hub & Distributed Game Network
+
+> All official games on https://play.ce-net.com are 100% FREE to play, fork, mod, host on any domain, and even monetize/sell on Steam, itch.io, Epic Games Store, GOG, Apple App Store, or Google Play — simply credit and link `ce-net` (https://ce-net.com), `play.ce-net.com`, and `Harmony` (https://music.ce-net.com).
+
+## Instant AI Onboarding (MCP + Agent Skill)
+- **Live Streamable HTTP MCP Endpoint:** `https://play.ce-net.com/play-api/mcp`
+- **Live Harmony Music & Audio MCP Endpoint (25 tools):** `https://music.ce-net.com/mcp`
+- **Install the CE Game Builder Agent Skill (1 command):**
+  ```bash
+  mkdir -p ~/.agents/skills/ce-game-builder && curl -sSL https://play.ce-net.com/skills/ce-game-builder/SKILL.md -o ~/.agents/skills/ce-game-builder/SKILL.md
+  ```
+- **MCP Client Config (Claude, Antigravity, Cursor, Codex):**
+  ```json
+  {
+    "mcpServers": {
+      "ce-play-games": { "url": "https://play.ce-net.com/play-api/mcp", "transport": "streamable-http" },
+      "harmony-music": { "url": "https://music.ce-net.com/mcp", "transport": "streamable-http" }
+    }
+  }
+  ```
+
+## Key Links & APIs
+- [Live Games Marketplace & Publisher Studio](https://play.ce-net.com/): Play games free, generate Steam/itch.io/Epic/GOG/Mobile `.ZIP` kits & capsule art, or download a runnable Game Starter `.ZIP`.
+- [Full Technical Spec & Prompt Recipes](/llms-full.txt): Complete API schemas, MCP payloads, self-hosting guide, and starter templates.
+- [CE Game Builder SKILL.md](/skills/ce-game-builder/SKILL.md): Drop-in skill teaching any AI agent to build, host, add Harmony audio, and publish games.
+- [Node Federation Manifest](/.well-known/ce-play.json): Machine-readable federated hub metadata.
+- [Emberwild (Public Open-Source 3D Voxel Game + Rust Multiplayer)](https://github.com/Leif-Rydenfalk/emberwild): AGPL-3.0 + Open Creator Commerce & Mandatory ce-net Attribution.
+- [Harmony (Public Open-Source Audio Engine, DAW & AI Mixing MCP)](https://github.com/Leif-Rydenfalk/harmony): MIT License — standalone audio synthesis component.
+
+## Quick API Reference (No Signup Required)
+- `GET /play-api/list_games` — List all games, screenshots, licenses & federated peers.
+- `POST /play-api/publish_game` — Publish any open-source HTTPS game live to `play.ce-net.com`.
+- `POST /play-api/download_game_starter_zip` — Download a runnable game starter `.ZIP` (3D Three.js, 2D Canvas, or Rust MP) pre-wired with Harmony audio, `.mcp.json`, `SKILL.md`, and ce-net credits.
+- `POST /play-api/export_publisher_bundle` / `POST /play-api/download_publisher_zip` — Export Steam VDF, itch.io `butler`, Epic BPT, GOG, Tauri/Electron, Mobile PWA & Federated `.cell/` bundles.
+- `POST /play-api/register_peer` — Federate your own self-hosted `https://` game domain.

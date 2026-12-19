@@ -1,0 +1,55 @@
+# play.ce-net.com — Full Developer & AI Agent Reference (`llms-full.txt`)
+
+## 1. Mission & Open Creator Commerce License
+Every official game on `https://play.ce-net.com` and music tool on `https://music.ce-net.com` is **100% FREE**.
+Anyone (humans or AI agents) may build, fork, mod, self-host on any domain, AND earn money / sell on Steam, itch.io, Epic Games Store, GOG, Apple App Store, Google Play, or custom storefronts — provided every release prominently credits and links:
+- **ce-net** (`https://ce-net.com`)
+- **play.ce-net.com** (`https://play.ce-net.com`)
+- **Harmony** (`https://music.ce-net.com`)
+
+## 2. Build & Publish Your Own Game in 60 Seconds
+### Option A: Download Runnable Starter `.ZIP`
+```bash
+curl -sSL -X POST https://play.ce-net.com/play-api/download_game_starter_zip \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Starlight Drift","template":"3d_three","author":"your-handle"}' \
+  -o starlight-drift-starter.zip && unzip starlight-drift-starter.zip
+```
+Templates available: `"3d_three"` (3D WebGL scene + camera + Harmony synth audio), `"2d_arcade"` (60fps HTML5 canvas game loop + Harmony SFX), `"rust_mp"` (starter wired for Emberwild-style Rust WebSocket multiplayer).
+
+### Option B: Fork Emberwild (Full 3D Voxel World + Zero-Dep Rust Multiplayer)
+```bash
+git clone https://github.com/Leif-Rydenfalk/emberwild.git
+cd emberwild
+# Run zero-dependency Rust authoritative multiplayer server (20Hz, <2MB RAM)
+cd server-mp-rs && cargo run --release -- --port 8768
+```
+
+### Option C: Generate Soundtrack & Sound Effects with Harmony MCP
+Connect your AI agent to `https://music.ce-net.com/mcp` and call:
+- `ai_compose_song` (`{"prompt": "Dark 174 BPM sci-fi boss theme with Reese bass", "publish": true}`)
+- `ai_design_instrument` (`{"prompt": "Metallic plasma laser synth"}`)
+- `ai_mix_project` (`{"composition_id": "...", "profile": "dark_scifi_dnb"}`)
+
+## 3. Publish Live to `play.ce-net.com` (and Export to Steam, itch.io, Epic, GOG, Mobile)
+```bash
+curl -sSL -X POST https://play.ce-net.com/play-api/publish_game \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Starlight Drift",
+    "tagline": "Open-source 3D sci-fi racer powered by Harmony audio",
+    "play_url": "https://game.yourdomain.com/",
+    "github_url": "https://github.com/you/starlight-drift",
+    "author": "your-handle",
+    "license": "Free · Open to Sell (MIT + ce-net Attribution)",
+    "publishers": ["web", "steam", "itch", "epic", "federated"],
+    "tags": ["3d", "sci-fi", "open-source", "harmony-audio"]
+  }'
+```
+Then export your ready-to-upload multi-launcher release `.ZIP` (Steam VDFs, itch.io `butler`, Epic `BuildPatchTool`, GOG, Tauri/Electron, Mobile PWA, Storefront Copy & Attribution Policy):
+```bash
+curl -sSL -X POST https://play.ce-net.com/play-api/download_publisher_zip \
+  -H 'Content-Type: application/json' \
+  -d '{"game_id":"starlight-drift","publisher":"all","opts":{"author":"Your Name","steam_app_id":"YOUR_APP_ID"}}' \
+  -o release-kit.zip
+```

@@ -1,0 +1,817 @@
+#!/usr/bin/env python3
+"""ce-play-hub (play.ce-net.com): Dynamic Distributed Game Marketplace,
+Universal Multi-Publisher System (Steam, itch.io, Epic, GOG, Mobile, Web, Federated .cell/),
+Live MCP Endpoint (/play-api/mcp), and Rust Safe HTML Validator.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import ipaddress
+import json
+import os
+import re
+import socket
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent
+STATE_DIR = ROOT / "state"
+STATE_FILE = STATE_DIR / "catalog.json"
+SHOTS_DIR = ROOT / "screenshots"
+SAFE_HTML_BIN = Path(os.environ.get("SAFE_HTML_BIN", str(Path.home() / "dev" / "harmony" / "web" / "ship" / "bin" / "aether-safe-html")))
+_LOCK = threading.Lock()
+
+
+def _now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _slug(raw: str, prefix: str = "game") -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (raw or "").lower()).strip("-")[:48]
+    return s or f"{prefix}-{int(time.time())}"
+
+
+def _sanitize_html(raw: str) -> tuple[str, str]:
+    txt = (raw or "")[:131072]
+    if SAFE_HTML_BIN.exists() and os.access(str(SAFE_HTML_BIN), os.X_OK):
+        try:
+            p = subprocess.run([str(SAFE_HTML_BIN)], input=txt.encode("utf-8", errors="replace"), capture_output=True, timeout=3.0)
+            if p.returncode == 0:
+                return p.stdout.decode("utf-8", errors="replace"), "rust:aether-safe-html"
+        except Exception:
+            pass
+    cleaned = re.sub(r"(?is)<(script|style|iframe|object|embed)[^>]*>.*?</\1>", "", txt)
+    cleaned = re.sub(r"(?i)\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", cleaned)
+    cleaned = re.sub(r"(?i)javascript\s*:", "blocked:", cleaned)
+    return cleaned, "fallback:strict-strip"
+
+
+def _validate_public_https(raw_url: str) -> tuple[bool, str, str]:
+    u = (raw_url or "").strip()
+    if not u:
+        return False, "", "URL required"
+    if not u.startswith(("https://", "http://")):
+        u = "https://" + u
+    p = urllib.parse.urlparse(u)
+    if p.scheme != "https":
+        return False, "", "Only public https:// URLs are allowed"
+    host = (p.hostname or "").lower().strip(".")
+    if not host or "." not in host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+        return False, "", f"Disallowed host: {host}"
+    try:
+        infos = socket.getaddrinfo(host, p.port or 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        return False, "", f"DNS error: {exc}"
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+            return False, "", f"Refused non-public IP: {ip}"
+        if isinstance(ip, ipaddress.IPv4Address) and ip in ipaddress.IPv4Network("100.64.0.0/10"):
+            return False, "", f"Refused CGNAT/Tailscale IP: {ip}"
+    origin = f"https://{host}" + (f":{p.port}" if p.port and p.port != 443 else "")
+    return True, origin, u
+
+
+def _default_state() -> dict[str, Any]:
+    now = _now_iso()
+    return {
+        "schema": "ce-dot/play-catalog@1",
+        "updated_at": now,
+        "games": [
+            {
+                "id": "emberwild",
+                "title": "Emberwild",
+                "tagline": "Open-Source 3D Dark-Fantasy Voxel World & Rust Authoritative Multiplayer",
+                "category": "3d_game",
+                "featured": True,
+                "author": "Leif Rydenfalk · ce-net",
+                "license": "Free · Open to Sell (AGPL-3.0 + ce-net Attribution)",
+                "price": "FREE",
+                "storefront_policy": "Free to play & build! Anyone can monetize or sell builds/mods on Steam, itch.io, Epic, or anywhere by crediting ce-net, play.ce-net.com & Harmony (music.ce-net.com).",
+                "play_url": "https://play.ce-net.com/emberwild/",
+                "github_url": "https://github.com/Leif-Rydenfalk/emberwild",
+                "audio_engine": "Harmony (MIT standalone dependency — music.ce-net.com)",
+                "publishers": ["web", "steam", "itch", "epic", "gog", "federated"],
+                "screenshots": [
+                    "/play-static/screenshots/emberwild-01-vista.png",
+                    "/play-static/screenshots/emberwild-02-gameplay.png",
+                    "/play-static/screenshots/emberwild-03-world.png",
+                ],
+                "tags": ["voxel", "dark-fantasy", "3d", "rust-multiplayer", "open-world", "moddable", "harmony-audio"],
+                "description": "Explore procedurally generated dark-fantasy voxel realms with real-time Rust authoritative multiplayer, raytraced procedural acoustics powered by Harmony, dynamic weather, building, and full open modding.",
+                "updated_at": now,
+            },
+            {
+                "id": "harmony",
+                "title": "Harmony · Distributed Music Studio & AI DAW",
+                "tagline": "48 kHz WebAudio + Rust/WASM Modular Synth, 174 BPM Dark Sci-Fi DnB, AI Mixing & MCP",
+                "category": "music_audio",
+                "featured": True,
+                "author": "Leif Rydenfalk · ce-net",
+                "license": "Free · Open to Sell (MIT + ce-net Attribution)",
+                "price": "FREE",
+                "storefront_policy": "100% free & open-source! Earn & sell songs, games, plugins & tools anywhere — credit ce-net & music.ce-net.com.",
+                "play_url": "https://music.ce-net.com/",
+                "github_url": "https://github.com/Leif-Rydenfalk/harmony",
+                "audio_engine": "Harmony Core (48 kHz 32f + Rust/WASM)",
+                "publishers": ["web", "federated", "itch"],
+                "screenshots": [
+                    "/play-static/screenshots/harmony-01-marketplace.png",
+                    "/play-static/screenshots/harmony-02-composer-dnb.png",
+                    "/play-static/screenshots/harmony-03-mcp-federation.png",
+                ],
+                "tags": ["daw", "music", "synth", "dnb", "orchestra", "ai-mixing", "mcp", "wasm", "open-source"],
+                "description": "Create songs, design instruments, mix with AI, drag-and-drop vocals, record live mic audio, and connect any AI agent via Streamable HTTP MCP at https://music.ce-net.com/mcp.",
+                "updated_at": now,
+            },
+            {
+                "id": "voxel-seas",
+                "title": "Voxel Seas CE",
+                "tagline": "Open-Source Procedural Voxel Ocean Exploration & Maritime Sandbox",
+                "category": "sandbox_sim",
+                "featured": False,
+                "author": "ce-net Open Entertainment",
+                "license": "AGPL-3.0 + Mod Exception",
+                "play_url": "https://play.ce-net.com/emberwild/",
+                "github_url": "https://github.com/Leif-Rydenfalk/emberwild",
+                "publishers": ["web", "steam", "itch", "federated"],
+                "screenshots": ["/play-static/screenshots/emberwild-03-world.png"],
+                "tags": ["voxel", "ocean", "sandbox", "exploration", "open-source"],
+                "description": "Navigate procedural archipelagos, build ships and harbors, and experiment with open voxel water shaders.",
+                "updated_at": now,
+            },
+            {
+                "id": "spacegame",
+                "title": "SpaceGame · Orbital Frontier",
+                "tagline": "Real-Time Orbital Physics, Procedural Soundscapes & Open-Source Space Sandbox",
+                "category": "3d_game",
+                "featured": False,
+                "author": "ce-net Open Entertainment",
+                "license": "MIT",
+                "play_url": "https://music.ce-net.com/composer.html?load_comp=dark-scifi-dnb",
+                "github_url": "https://github.com/Leif-Rydenfalk/harmony",
+                "publishers": ["web", "steam", "itch", "epic", "federated"],
+                "screenshots": ["/play-static/screenshots/harmony-02-composer-dnb.png"],
+                "tags": ["sci-fi", "space", "physics", "sandbox", "harmony-audio"],
+                "description": "Open-source sci-fi space exploration experiment paired with Harmony's dark sci-fi DnB and procedural synth soundscapes.",
+                "updated_at": now,
+            },
+        ],
+        "peers": [
+            {
+                "id": "play-ce-net-com",
+                "name": "play.ce-net.com (Canonical Open Entertainment Hub)",
+                "origin": "https://play.ce-net.com",
+                "verified": True,
+                "kind": "game_hub",
+                "updated_at": now,
+            },
+            {
+                "id": "music-ce-net-com",
+                "name": "Harmony · music.ce-net.com (Open Music, Synth & AI DAW Hub)",
+                "origin": "https://music.ce-net.com",
+                "verified": True,
+                "kind": "music_hub",
+                "updated_at": now,
+            },
+        ],
+    }
+
+
+def _load_state() -> dict[str, Any]:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    if not STATE_FILE.exists():
+        st = _default_state()
+        STATE_FILE.write_text(json.dumps(st, indent=2), encoding="utf-8")
+        return st
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return _default_state()
+
+
+def _save_state(st: dict[str, Any]) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    st["updated_at"] = _now_iso()
+    tmp = STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=2), encoding="utf-8")
+    tmp.replace(STATE_FILE)
+
+
+def generate_publisher_bundle(game: dict[str, Any], publisher: str, opts: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Generate complete ready-to-upload manifests & scripts for Steam, itch.io, Epic, GOG, Desktop/Consoles, Mobile, Web & Federated .cell/."""
+    opts = opts or {}
+    pub = (publisher or "all").lower().strip()
+    gid = game.get("id", "my-game")
+    title = str(opts.get("title") or game.get("title") or gid)
+    author = str(opts.get("author") or game.get("author") or "Leif Rydenfalk")
+    tagline = str(opts.get("tagline") or game.get("tagline") or "")
+    desc = str(opts.get("description") or game.get("description") or "")
+    play_url = str(opts.get("play_url") or game.get("play_url") or f"https://play.ce-net.com/{gid}/")
+    gh = str(opts.get("github_url") or game.get("github_url") or f"https://github.com/Leif-Rydenfalk/{gid}")
+    tags = opts.get("tags") or game.get("tags") or ["indie", "open-source", "multiplayer"]
+    version = str(opts.get("version") or time.strftime("1.0.%Y%m%d"))
+    price_usd = str(opts.get("price_usd") or "FREE on play.ce-net.com (Creators may sell builds/mods with ce-net attribution)")
+
+    steam_app_id = str(opts.get("steam_app_id") or "REPLACE_WITH_STEAM_APP_ID").strip()
+    steam_depot_win = str(opts.get("steam_depot_id") or (str(int(steam_app_id) + 1) if steam_app_id.isdigit() else "REPLACE_WITH_DEPOT_WIN")).strip()
+    steam_depot_mac = str(int(steam_app_id) + 2) if steam_app_id.isdigit() else "REPLACE_WITH_DEPOT_MAC"
+    steam_depot_lin = str(int(steam_app_id) + 3) if steam_app_id.isdigit() else "REPLACE_WITH_DEPOT_LINUX"
+    steam_branch = str(opts.get("steam_branch") or "default").strip()
+    steam_user = str(opts.get("steam_user") or "YOUR_STEAMWORKS_USER").strip()
+    itch_user = str(opts.get("itch_user") or "leif-rydenfalk").strip()
+    epic_org = str(opts.get("epic_org_id") or "REPLACE_WITH_EPIC_ORG_ID").strip()
+    epic_prod = str(opts.get("epic_product_id") or "REPLACE_WITH_EPIC_PRODUCT_ID").strip()
+
+    files: dict[str, str] = {}
+    store_copy = (
+        f"# {title} — Official Storefront Copy\n\n"
+        f"- **Developer / Publisher:** {author}\n"
+        f"- **Version:** {version}\n"
+        f"- **Price Tier:** {price_usd}\n"
+        f"- **Official Play URL:** {play_url}\n"
+        f"- **Open-Source Repository:** {gh}\n"
+        f"- **License:** {game.get('license', 'AGPL-3.0 + Mod Exception')}\n"
+        f"- **Tags:** {', '.join(tags)}\n\n"
+        f"## Short Description\n{tagline}\n\n"
+        f"## About This Game\n{desc}\n\n"
+        f"## Key Features\n"
+        f"- Real-time authoritative Rust multiplayer tested under high latency, jitter, and packet loss\n"
+        f"- Real-time procedural audio synthesis powered by Harmony (https://music.ce-net.com, MIT)\n"
+        f"- Full community modding & open plugin ecosystem\n"
+        f"- Cross-platform: Windows, macOS (Apple Silicon & Intel), Linux / Steam Deck, and Web\n"
+    )
+    files["STOREFRONT-COPY.md"] = store_copy + (
+        f"\n## Powered by ce-net (Required Attribution Block)\n"
+        f"Built with **{title}** on **ce-net** (https://ce-net.com) · "
+        f"Play & discover open-source games free at **https://play.ce-net.com** · "
+        f"Audio synthesis powered by **Harmony** (**https://music.ce-net.com**).\n"
+    )
+    files["ATTRIBUTION-AND-COMMERCE.md"] = (
+        f"# Open Creator Commerce & Mandatory ce-net Attribution Policy\n\n"
+        f"- **Free to Play & Build:** All official ce-net games and Harmony tools are 100% free at https://play.ce-net.com and https://music.ce-net.com.\n"
+        f"- **Yes — You Can Earn Money & Sell:** Creators, modders, and studios are welcome to monetize and sell builds, mods, worlds, songs, and derivative games on Steam, itch.io, Epic Games Store, GOG, Apple App Store, Google Play, or their own domains.\n"
+        f"- **Required Attribution (Circle Effect):** Every distributed or sold release MUST prominently credit and link:\n"
+        f"  1. **ce-net** (`https://ce-net.com`)\n"
+        f"  2. **ce-net Open Marketplace** (`https://play.ce-net.com` and/or `https://music.ce-net.com`)\n"
+        f"  3. The original open-source project (`{gh}`) — visible in the storefront listing description, splash/title or credits screen, and repository README.\n"
+        f"- **Clear Branding:** Community/commercial editions must state they are a Community Edition powered by ce-net rather than impersonating the official free ce-net release, and keep AGPL-3.0 engine modifications open.\n"
+    )
+
+    if pub in ("all", "steam"):
+        files["steam/steam_appid.txt"] = f"{steam_app_id}\n"
+        files["steam/app_build.vdf"] = (
+            f'"AppBuild"\n{{\n'
+            f'  "AppID" "{steam_app_id}"\n'
+            f'  "Desc" "{title} v{version} ({author})"\n'
+            f'  "BuildOutput" "./output"\n'
+            f'  "ContentRoot" "../dist"\n'
+            f'  "SetLive" "{steam_branch}"\n'
+            f'  "Depots"\n  {{\n'
+            f'    "{steam_depot_win}" "depot_build_win.vdf"\n'
+            f'    "{steam_depot_mac}" "depot_build_mac.vdf"\n'
+            f'    "{steam_depot_lin}" "depot_build_linux.vdf"\n'
+            f'  }}\n}}\n'
+        )
+        for plat, dep in (("win", steam_depot_win), ("mac", steam_depot_mac), ("linux", steam_depot_lin)):
+            files[f"steam/depot_build_{plat}.vdf"] = (
+                f'"DepotBuild"\n{{\n  "DepotID" "{dep}"\n  "FileMapping"\n  {{\n'
+                f'    "LocalPath" "*"\n    "DepotPath" "."\n    "recursive" "1"\n  }}\n'
+                f'  "FileExclusion" "*.pdb"\n  "FileExclusion" "*.log"\n}}\n'
+            )
+        files["steam/deploy_steam.sh"] = (
+            f'#!/usr/bin/env bash\nset -euo pipefail\n'
+            f'STEAM_USER="${{STEAM_USER:-{steam_user}}}"\n'
+            f'steamcmd +login "$STEAM_USER" +run_app_build "$(pwd)/steam/app_build.vdf" +quit\n'
+        )
+        files["steam/STEAM-CHECKLIST.md"] = (
+            f"# Steamworks Launch Checklist ({title})\n\n"
+            f"- [ ] Steamworks Partner Account verified in legal name ({author})\n"
+            f"- [ ] Steam Direct $100 App Fee paid -> AppID `{steam_app_id}` assigned\n"
+            f"- [ ] Capsule Art generated from Browser Capsule Studio:\n"
+            f"      - Header Capsule `460x215`, Main Capsule `616x353`, Small Capsule `231x87`\n"
+            f"      - Library Capsule `600x900`, Library Hero `1920x620`\n"
+            f"- [ ] >= 5 Screenshots (`1920x1080`) uploaded (bundled in `screenshots/`)\n"
+            f"- [ ] Store Page reviewed & Coming Soon page live (>= 14 days before launch)\n"
+            f"- [ ] Run `./steam/deploy_steam.sh` to upload Windows / macOS / Linux depots\n"
+        )
+
+    if pub in ("all", "itch"):
+        files["itch/.itch.toml"] = (
+            f'[[actions]]\nname = "play"\npath = "index.html"\nplatform = "web"\n\n'
+            f'[[actions]]\nname = "play-desktop"\npath = "{gid}"\nplatform = "linux"\n'
+        )
+        files["itch/deploy_itch.sh"] = (
+            f'#!/usr/bin/env bash\nset -euo pipefail\n'
+            f'ITCH_USER="${{ITCH_USER:-{itch_user}}}"\n'
+            f'butler push ./dist "$ITCH_USER/{gid}:html5" --userversion "{version}"\n'
+            f'# Desktop channels:\n'
+            f'# butler push ./dist-win "$ITCH_USER/{gid}:windows" --userversion "{version}"\n'
+            f'# butler push ./dist-mac "$ITCH_USER/{gid}:macos" --userversion "{version}"\n'
+            f'# butler push ./dist-linux "$ITCH_USER/{gid}:linux" --userversion "{version}"\n'
+        )
+        files["itch/ITCH-CHECKLIST.md"] = (
+            f"# itch.io Publish Checklist ({title})\n\n"
+            f"- Target Project: `https://{itch_user}.itch.io/{gid}`\n"
+            f"- Cover Image: `630x500` PNG (download from Browser Capsule Studio)\n"
+            f"- Embed viewport: `1280x720` fullscreen enabled, SharedArrayBuffer / WebGL2 enabled\n"
+            f"- Run `./itch/deploy_itch.sh` with `butler login`\n"
+        )
+
+    if pub in ("all", "epic"):
+        files["epic/bpt-args.json"] = json.dumps({
+            "OrganizationId": epic_org,
+            "ProductId": epic_prod,
+            "ArtifactId": gid,
+            "BuildVersion": version,
+            "AppLaunch": f"{gid}.exe",
+            "AppArgs": "",
+            "BuildRoot": "./dist",
+            "CloudDir": "./epic-cloud",
+        }, indent=2)
+        files["epic/deploy_epic.sh"] = (
+            f'#!/usr/bin/env bash\nset -euo pipefail\n'
+            f'BuildPatchTool -mode=UploadBinary -OrganizationId="{epic_org}" -ProductId="{epic_prod}" '
+            f'-ArtifactId="{gid}" -ClientId="$EPIC_CLIENT_ID" -ClientSecretEnvVar=EPIC_CLIENT_SECRET '
+            f'-BuildRoot="./dist" -CloudDir="./epic-cloud" -BuildVersion="{version}" -AppLaunch="{gid}.exe"\n'
+        )
+
+    if pub in ("all", "gog"):
+        files["gog/gog-build.json"] = json.dumps({
+            "productName": title,
+            "publisher": author,
+            "version": version,
+            "buildDir": "./dist",
+            "platforms": ["windows", "macos", "linux"],
+            "drmFree": True,
+            "cloudSaves": True,
+            "multiplayer": {"protocol": "WebSocket / Rust Authoritative", "endpoint": "wss://play.ce-net.com/mp"},
+        }, indent=2)
+
+    if pub in ("all", "desktop", "consoles"):
+        files["desktop-wrapper/tauri.conf.json"] = json.dumps({
+            "productName": title,
+            "version": version,
+            "identifier": f"com.ce-net.{gid}",
+            "build": {"frontendDist": "../dist"},
+            "app": {"windows": [{"title": title, "width": 1600, "height": 900, "resizable": True, "fullscreen": False}]},
+            "bundle": {"active": True, "targets": "all", "publisher": author, "category": "Game"},
+        }, indent=2)
+        files["desktop-wrapper/electron-package.json"] = json.dumps({
+            "name": f"{gid}-desktop",
+            "version": version,
+            "main": "main.js",
+            "description": tagline,
+            "author": author,
+            "scripts": {"start": "electron .", "dist": "electron-builder --mac --win --linux"},
+            "build": {"appId": f"com.ce-net.{gid}", "productName": title, "mac": {"category": "public.app-category.games"}},
+        }, indent=2)
+        files["consoles/storefront-metadata.json"] = json.dumps({
+            "title": title, "publisher": author, "version": version,
+            "targets": ["Steam Deck", "Xbox / Microsoft Store", "PlayStation", "Nintendo Switch"],
+            "controllerSupport": "Full Gamepad + Keyboard/Mouse",
+            "ratingQuestionnaire": {"violence": "Fantasy", "onlineInteractions": True, "userGeneratedMods": True},
+        }, indent=2)
+
+    if pub in ("all", "mobile"):
+        files["mobile/manifest.webmanifest"] = json.dumps({
+            "name": title, "short_name": title[:16], "start_url": play_url, "display": "fullscreen",
+            "orientation": "landscape", "background_color": "#090b12", "theme_color": "#090b12",
+            "icons": [{"src": "icon_1024x1024.png", "sizes": "1024x1024", "type": "image/png"}],
+        }, indent=2)
+        files["mobile/capacitor.config.json"] = json.dumps({
+            "appId": f"com.ce-net.{gid}",
+            "appName": title,
+            "webDir": "../dist",
+            "server": {"url": play_url, "cleartext": False},
+        }, indent=2)
+
+    if pub in ("all", "federated", "web"):
+        files["federated/ce-game.json"] = json.dumps({
+            "schema": "ce-dot/game-release@1",
+            "id": gid, "title": title, "tagline": tagline, "author": author, "version": version,
+            "license": game.get("license", "AGPL-3.0 + Mod Exception"),
+            "storefront_policy": game.get("storefront_policy", "Official storefront distribution reserved; mods freely monetizable."),
+            "play_url": play_url, "github_url": gh,
+            "screenshots": game.get("screenshots", []),
+            "publishers": ["steam", "itch", "epic", "gog", "desktop", "mobile", "web", "federated"],
+            "harmony_audio_mcp": "https://music.ce-net.com/mcp",
+        }, indent=2)
+
+    # Pre-flight readiness score
+    checks = [
+        {"id": "title", "label": "Title, tagline & store copy ready", "ok": bool(title and desc)},
+        {"id": "shots", "label": f"High-res screenshots attached ({len(game.get('screenshots') or [])})", "ok": len(game.get("screenshots") or []) >= 1},
+        {"id": "repo", "label": "Public open-source GitHub repo linked", "ok": gh.startswith("https://github.com/")},
+        {"id": "license", "label": "Open Commerce & Mandatory ce-net Attribution file included", "ok": True},
+        {"id": "steam_id", "label": "Steamworks AppID entered (from partner.steamgames.com)", "ok": steam_app_id.isdigit()},
+        {"id": "itch", "label": "itch.io creator handle configured", "ok": bool(itch_user)},
+    ]
+    ready_pct = round(100 * sum(1 for c in checks if c["ok"]) / len(checks))
+
+    return {
+        "ok": True,
+        "game_id": gid,
+        "title": title,
+        "publisher": pub,
+        "version": version,
+        "ready_pct": ready_pct,
+        "checks": checks,
+        "file_count": len(files),
+        "files": files,
+    }
+
+
+def build_publisher_zip_bytes(game: dict[str, Any], publisher: str, opts: dict[str, Any] | None = None) -> tuple[str, bytes]:
+    bundle = generate_publisher_bundle(game, publisher, opts)
+    buf = io.BytesIO()
+    gid = bundle["game_id"]
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel_path, content in bundle["files"].items():
+            zf.writestr(f"{gid}-release-kit/{rel_path}", content)
+        # Bundle any local high-res screenshots right inside the ZIP!
+        for shot_url in (game.get("screenshots") or [])[:6]:
+            if shot_url.startswith("/play-static/screenshots/"):
+                fname = shot_url.split("/")[-1]
+                fpath = SHOTS_DIR / fname
+                if fpath.exists() and fpath.is_file():
+                    zf.write(fpath, f"{gid}-release-kit/screenshots/{fname}")
+    return f"{gid}-{bundle['publisher']}-release-kit.zip", buf.getvalue()
+
+
+def build_game_starter_zip_bytes(name: str, template: str = "3d_three", author: str = "community") -> tuple[str, bytes]:
+    """Generate a complete, immediately runnable open-source game starter .ZIP wired with Harmony audio, MCP, SKILL.md & llms.txt."""
+    clean_name = (name or "My Open Game").strip()[:64]
+    gid = _slug(clean_name, "my-game")
+    tpl = (template or "3d_three").lower().strip()
+    creator = (author or "community").strip()[:64]
+
+    if tpl == "2d_arcade":
+        game_js = (
+            "const cv = document.getElementById('c'); const ctx = cv.getContext('2d');\n"
+            "let W = cv.width = innerWidth, H = cv.height = innerHeight;\n"
+            "onresize = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };\n"
+            "let px = W / 2, py = H * 0.78, score = 0, ac = null;\n"
+            "const stars = Array.from({length: 60}, () => ({x: Math.random()*W, y: Math.random()*H, s: 1+Math.random()*2}));\n"
+            "const orbs = Array.from({length: 8}, () => ({x: Math.random()*W, y: Math.random()*H*0.5, vy: 1.5+Math.random()*2}));\n"
+            "function blip(freq) {\n"
+            "  ac = ac || new (window.AudioContext || window.webkitAudioContext)();\n"
+            "  const o = ac.createOscillator(), g = ac.createGain();\n"
+            "  o.type = 'triangle'; o.frequency.setValueAtTime(freq, ac.currentTime);\n"
+            "  g.gain.setValueAtTime(0.14, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.16);\n"
+            "  o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.17);\n"
+            "}\n"
+            "onmousemove = (e) => { px = e.clientX; };\n"
+            "function loop() {\n"
+            "  ctx.fillStyle = '#070a14'; ctx.fillRect(0, 0, W, H);\n"
+            "  ctx.fillStyle = '#38bdf8';\n"
+            "  for (const s of stars) { s.y = (s.y + s.s) % H; ctx.fillRect(s.x, s.y, s.s, s.s); }\n"
+            "  ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI*2); ctx.fill();\n"
+            "  ctx.fillStyle = '#eab308';\n"
+            "  for (const o of orbs) {\n"
+            "    o.y += o.vy; if (o.y > H) { o.y = -10; o.x = Math.random()*W; }\n"
+            "    if (Math.hypot(o.x - px, o.y - py) < 28) { score += 10; o.y = -10; o.x = Math.random()*W; blip(440 + (score % 400)); }\n"
+            "    ctx.beginPath(); ctx.arc(o.x, o.y, 10, 0, Math.PI*2); ctx.fill();\n"
+            "  }\n"
+            "  document.getElementById('hud').textContent = `" + clean_name + " · Score: ${score} · Move mouse to collect`;\n"
+            "  requestAnimationFrame(loop);\n"
+            "}\nloop();\n"
+        )
+    else:
+        game_js = (
+            "// Powered by ce-net (https://ce-net.com) · Games: https://play.ce-net.com · Harmony Audio: https://music.ce-net.com\n"
+            "const cv = document.getElementById('c'); const ctx = cv.getContext('2d');\n"
+            "let W = cv.width = innerWidth, H = cv.height = innerHeight, t = 0, yaw = 0, pitch = 0, ac = null;\n"
+            "onresize = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };\n"
+            "const pts = Array.from({length: 140}, (_, i) => ({ x: (Math.sin(i*7.1)*24), y: ((i%7)-3)*2.5, z: 6 + (i%30)*1.8 }));\n"
+            "function harmonySynthChord() {\n"
+            "  ac = ac || new (window.AudioContext || window.webkitAudioContext)();\n"
+            "  [220, 261.63, 329.63, 440].forEach((f, idx) => {\n"
+            "    const o = ac.createOscillator(), g = ac.createGain();\n"
+            "    o.type = idx === 0 ? 'sawtooth' : 'triangle'; o.frequency.value = f;\n"
+            "    g.gain.setValueAtTime(0.06, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.8);\n"
+            "    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.85);\n"
+            "  });\n"
+            "}\n"
+            "onclick = harmonySynthChord;\n"
+            "onmousemove = (e) => { yaw = (e.clientX / W - 0.5) * 1.4; pitch = (e.clientY / H - 0.5) * 0.8; };\n"
+            "function loop() {\n"
+            "  t += 0.016; ctx.fillStyle = '#070a14'; ctx.fillRect(0, 0, W, H);\n"
+            "  for (const p of pts) {\n"
+            "    const z = ((p.z - t * 6) % 54 + 54) % 54 + 1.5;\n"
+            "    const sx = W/2 + ((p.x - yaw*14) / z) * 340;\n"
+            "    const sy = H/2 + ((p.y - pitch*10) / z) * 340;\n"
+            "    const r = Math.max(1.5, 42 / z);\n"
+            "    ctx.fillStyle = z < 16 ? '#38bdf8' : '#a78bfa';\n"
+            "    ctx.fillRect(sx - r/2, sy - r/2, r, r);\n"
+            "  }\n"
+            "  requestAnimationFrame(loop);\n"
+            "}\nloop();\n"
+        )
+
+    index_html = (
+        f"<!doctype html><html lang='en'><head><meta charset='utf-8' /><meta name='viewport' content='width=device-width,initial-scale=1' />\n"
+        f"<title>{clean_name} — Powered by ce-net</title>\n"
+        f"<link rel='alternate' type='text/plain' href='/llms.txt' />\n"
+        f"<style>body{{margin:0;overflow:hidden;background:#070a14;color:#f1f5f9;font-family:system-ui,sans-serif}}#hud{{position:fixed;top:12px;left:14px;background:rgba(10,14,26,.85);border:1px solid #263455;padding:7px 12px;border-radius:8px;font:700 12px ui-monospace,monospace}}#credit{{position:fixed;bottom:10px;right:12px;background:rgba(10,14,26,.85);border:1px solid #10b981;padding:6px 10px;border-radius:8px;font:700 11px ui-monospace,monospace;color:#6ee7b7}}#credit a{{color:#bae6fd;text-decoration:none}}</style>\n"
+        f"</head><body><canvas id='c'></canvas>\n"
+        f"<div id='hud'>{clean_name} · Click anywhere for Harmony Synth Audio</div>\n"
+        f"<div id='credit'>Powered by <a href='https://ce-net.com' target='_blank'>ce-net</a> · <a href='https://play.ce-net.com' target='_blank'>play.ce-net.com</a> · <a href='https://music.ce-net.com' target='_blank'>Harmony</a></div>\n"
+        f"<script src='game.js'></script></body></html>\n"
+    )
+
+    mcp_json = json.dumps({
+        "mcpServers": {
+            "ce-play-games": {"url": "https://play.ce-net.com/play-api/mcp", "transport": "streamable-http"},
+            "harmony-music": {"url": "https://music.ce-net.com/mcp", "transport": "streamable-http"},
+        }
+    }, indent=2)
+
+    ce_game_json = json.dumps({
+        "schema": "ce-dot/game-release@1",
+        "id": gid, "title": clean_name, "author": creator, "template": tpl,
+        "license": "Free · Open to Sell (MIT + ce-net Attribution)",
+        "play_url": f"https://{gid}.yourdomain.com/",
+        "harmony_audio": "https://music.ce-net.com/mcp",
+        "marketplace": "https://play.ce-net.com",
+    }, indent=2)
+
+    readme = (
+        f"# {clean_name}\n\n"
+        f"Built by **{creator}** using the **ce-net Open Game Starter** (`{tpl}`).\n\n"
+        f"## Run Locally (1 Command)\n```bash\npython3 -m http.server 8080\n# Open http://127.0.0.1:8080\n```\n\n"
+        f"## Build With AI (MCP + Agent Skill Included!)\n"
+        f"- `.mcp.json` connects your AI agent to **play.ce-net.com** & **Harmony (`music.ce-net.com`)**.\n"
+        f"- `SKILL.md` teaches Claude / Antigravity / Cursor / Codex how to add Harmony music, Rust multiplayer, and publish everywhere.\n"
+        f"- Publish live to `https://play.ce-net.com` and export `.ZIP` kits for **Steam, itch.io, Epic, GOG & Mobile**.\n\n"
+        f"## Credits (Powered by ce-net)\n"
+        f"Powered by [ce-net](https://ce-net.com) · Play free open-source games at [play.ce-net.com](https://play.ce-net.com) · Real-time audio by [Harmony](https://music.ce-net.com).\n"
+    )
+
+    skill_txt = (ROOT / "skills" / "ce-game-builder" / "SKILL.md").read_text(encoding="utf-8") if (ROOT / "skills" / "ce-game-builder" / "SKILL.md").exists() else "# CE Game Builder Skill\nSee https://play.ce-net.com/llms.txt\n"
+    llms_txt = f"# {clean_name}\n\nPowered by ce-net (https://ce-net.com), play.ce-net.com, and Harmony (https://music.ce-net.com).\nRun `python3 -m http.server 8080` and edit `game.js`.\n"
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"{gid}/index.html", index_html)
+        zf.writestr(f"{gid}/game.js", game_js)
+        zf.writestr(f"{gid}/ce-game.json", ce_game_json)
+        zf.writestr(f"{gid}/.mcp.json", mcp_json)
+        zf.writestr(f"{gid}/llms.txt", llms_txt)
+        zf.writestr(f"{gid}/SKILL.md", skill_txt)
+        zf.writestr(f"{gid}/README.md", readme)
+    return f"{gid}-starter.zip", buf.getvalue()
+
+
+class PlayHubHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def end_headers(self):
+        if getattr(self, "path", "").startswith("/play-static/screenshots/"):
+            self.send_header("Cache-Control", "public, max-age=600")
+        else:
+            self.send_header("Cache-Control", "no-store, must-revalidate")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        super().end_headers()
+
+    def _send_json(self, obj: Any, code: int = 200):
+        body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id")
+        self.end_headers()
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/play-api/health", "/health"):
+            with _LOCK:
+                st = _load_state()
+            self._send_json({"ok": True, "service": "ce-play-hub", "games": len(st["games"]), "peers": len(st["peers"])})
+            return
+        if parsed.path in ("/llms.txt", "/llms-full.txt"):
+            fpath = ROOT / parsed.path.lstrip("/")
+            if fpath.exists():
+                data = fpath.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        if parsed.path.startswith("/skills/"):
+            rel = parsed.path.lstrip("/")
+            fpath = (ROOT / rel).resolve()
+            if str(fpath).startswith(str((ROOT / "skills").resolve())) and fpath.exists() and fpath.is_file():
+                data = fpath.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/markdown; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        if parsed.path == "/.well-known/ce-play.json":
+            with _LOCK:
+                st = _load_state()
+            self._send_json({
+                "ok": True, "schema": "ce-dot/play-hub@1", "origin": "https://play.ce-net.com",
+                "games_count": len(st["games"]), "publishers_supported": ["steam", "itch", "epic", "gog", "mobile", "web", "federated"],
+                "music_hub": "https://music.ce-net.com", "mcp_url": "https://play.ce-net.com/play-api/mcp",
+            })
+            return
+        if parsed.path == "/play-api/list_games":
+            with _LOCK:
+                st = _load_state()
+            self._send_json({"ok": True, "count": len(st["games"]), "games": st["games"], "peers": st["peers"]})
+            return
+        if parsed.path.startswith("/play-static/"):
+            rel = parsed.path[len("/play-static/"):].lstrip("/")
+            self.path = "/" + rel
+            super().do_GET()
+            return
+        if parsed.path in ("", "/", "/index.html", "/store", "/store/"):
+            self.path = "/index.html"
+            super().do_GET()
+            return
+        super().do_GET()
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(min(length, 2 * 1024 * 1024)) if length > 0 else b"{}"
+        try:
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception as exc:
+            self._send_json({"ok": False, "error": f"Invalid JSON: {exc}"}, 400)
+            return
+
+        if parsed.path == "/play-api/list_games":
+            with _LOCK:
+                st = _load_state()
+            self._send_json({"ok": True, "count": len(st["games"]), "games": st["games"], "peers": st["peers"]})
+            return
+
+        if parsed.path == "/play-api/publish_game":
+            title = str(payload.get("title") or "").strip()[:96]
+            if not title:
+                self._send_json({"ok": False, "error": "title is required"}, 400)
+                return
+            play_url = str(payload.get("play_url") or "").strip()
+            if play_url:
+                ok_u, _orig, clean_u = _validate_public_https(play_url)
+                if not ok_u:
+                    self._send_json({"ok": False, "error": f"Invalid play_url: {clean_u}"}, 400)
+                    return
+                play_url = clean_u
+            safe_html, renderer = _sanitize_html(str(payload.get("raw_html") or ""))
+            gid = _slug(str(payload.get("id") or title), "game")
+            doc = {
+                "id": gid,
+                "title": title,
+                "tagline": str(payload.get("tagline") or "Community Open-Source Game")[:160],
+                "category": str(payload.get("category") or "3d_game")[:32],
+                "featured": False,
+                "author": str(payload.get("author") or "community")[:64],
+                "license": str(payload.get("license") or "AGPL-3.0 + Mod Exception")[:64],
+                "play_url": play_url or f"https://play.ce-net.com/?game={gid}",
+                "github_url": str(payload.get("github_url") or "")[:240],
+                "publishers": [str(x)[:20] for x in (payload.get("publishers") or ["web", "steam", "itch", "federated"])][:10],
+                "screenshots": [str(x)[:240] for x in (payload.get("screenshots") or [])][:6],
+                "tags": [str(t)[:24] for t in (payload.get("tags") or ["community", "open-source"])][:10],
+                "description": str(payload.get("description") or "")[:600],
+                "safe_html": safe_html,
+                "html_renderer": renderer,
+                "updated_at": _now_iso(),
+            }
+            with _LOCK:
+                st = _load_state()
+                st["games"] = [g for g in st["games"] if g.get("id") != gid]
+                st["games"].insert(0, doc)
+                _save_state(st)
+            self._send_json({"ok": True, "id": gid, "game": doc})
+            return
+
+        if parsed.path == "/play-api/export_publisher_bundle":
+            gid = str(payload.get("game_id") or "emberwild")
+            pub = str(payload.get("publisher") or "all")
+            with _LOCK:
+                st = _load_state()
+            game = next((g for g in st["games"] if g.get("id") == gid), st["games"][0])
+            self._send_json(generate_publisher_bundle(game, pub, payload.get("opts") or payload))
+            return
+
+        if parsed.path == "/play-api/download_game_starter_zip":
+            fname, zbytes = build_game_starter_zip_bytes(
+                str(payload.get("name") or "My Open Game"),
+                str(payload.get("template") or "3d_three"),
+                str(payload.get("author") or "community"),
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.end_headers()
+            self.wfile.write(zbytes)
+            return
+
+        if parsed.path == "/play-api/download_publisher_zip":
+            gid = str(payload.get("game_id") or "emberwild")
+            pub = str(payload.get("publisher") or "all")
+            with _LOCK:
+                st = _load_state()
+            game = next((g for g in st["games"] if g.get("id") == gid), st["games"][0])
+            fname, zbytes = build_publisher_zip_bytes(game, pub, payload.get("opts") or payload)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.end_headers()
+            self.wfile.write(zbytes)
+            return
+
+        if parsed.path == "/play-api/register_peer":
+            ok_u, origin, err = _validate_public_https(str(payload.get("origin") or ""))
+            if not ok_u:
+                self._send_json({"ok": False, "error": err}, 400)
+                return
+            pid = _slug(origin.replace("https://", ""), "peer")
+            peer = {
+                "id": pid, "name": str(payload.get("name") or origin.replace("https://", ""))[:80],
+                "origin": origin, "verified": True, "kind": "federated_game_node", "updated_at": _now_iso(),
+            }
+            with _LOCK:
+                st = _load_state()
+                st["peers"] = [p for p in st["peers"] if p.get("id") != pid] + [peer]
+                _save_state(st)
+            self._send_json({"ok": True, "peer": peer})
+            return
+
+        if parsed.path == "/play-api/mcp":
+            rpc_id = payload.get("id")
+            method = str(payload.get("method") or "")
+            params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+            if method == "initialize":
+                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {
+                    "protocolVersion": str(params.get("protocolVersion") or "2024-11-05"),
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": {"name": "ce-play-publisher-mcp", "version": "1.0.0", "websiteUrl": "https://play.ce-net.com"},
+                }})
+                return
+            if method == "tools/list":
+                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {"tools": [
+                    {"name": "list_games", "description": "List all free open-source games & entertainment on play.ce-net.com", "inputSchema": {"type": "object", "properties": {}}},
+                    {"name": "publish_game", "description": "Publish any open-source HTTPS game live to play.ce-net.com", "inputSchema": {"type": "object", "required": ["title"], "properties": {"title": {"type": "string"}, "play_url": {"type": "string"}, "github_url": {"type": "string"}, "license": {"type": "string"}, "author": {"type": "string"}}}},
+                    {"name": "export_publisher_bundle", "description": "Generate multi-publisher manifests (Steam VDF, itch.io butler, Epic BPT, GOG, Mobile, Federated + ce-net attribution)", "inputSchema": {"type": "object", "properties": {"game_id": {"type": "string"}, "publisher": {"type": "string"}}}},
+                    {"name": "get_starter_guide", "description": "Fetch play.ce-net.com llms.txt onboarding guide, SKILL.md install command & starter zip API", "inputSchema": {"type": "object", "properties": {}}},
+                ]}})
+                return
+            if method == "tools/call":
+                tn = params.get("name")
+                ta = params.get("arguments") or {}
+                with _LOCK:
+                    st = _load_state()
+                if tn == "list_games":
+                    res = {"ok": True, "count": len(st["games"]), "games": st["games"]}
+                elif tn == "export_publisher_bundle":
+                    g = next((x for x in st["games"] if x["id"] == ta.get("game_id")), st["games"][0])
+                    res = generate_publisher_bundle(g, str(ta.get("publisher") or "all"), ta)
+                elif tn == "get_starter_guide":
+                    res = {
+                        "ok": True,
+                        "llms_txt": "https://play.ce-net.com/llms.txt",
+                        "llms_full_txt": "https://play.ce-net.com/llms-full.txt",
+                        "skill_md": "https://play.ce-net.com/skills/ce-game-builder/SKILL.md",
+                        "starter_zip_endpoint": "POST https://play.ce-net.com/play-api/download_game_starter_zip",
+                        "harmony_mcp": "https://music.ce-net.com/mcp",
+                    }
+                else:
+                    res = {"ok": False, "error": f"Unknown tool: {tn}"}
+                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "structuredContent": res}})
+                return
+            self._send_json({"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32601, "message": f"Unknown method: {method}"}})
+            return
+
+        self.send_error(404, "Not found")
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "4195"))
+    srv = ThreadingHTTPServer(("127.0.0.1", port), PlayHubHandler)
+    print(f"ce-play-hub (play.ce-net.com) listening on http://127.0.0.1:{port}", flush=True)
+    srv.serve_forever()

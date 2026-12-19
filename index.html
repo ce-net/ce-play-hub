@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>play.ce-net.com — Open-Source Games, Entertainment & Distributed Multi-Publisher Hub</title>
+<link rel="alternate" type="text/plain" title="LLMs Onboarding Guide" href="/llms.txt" />
+<style>
+  :root {
+    --bg: #07090f; --panel: #0f1422; --card: #131a2c; --line: #23304d;
+    --gold: #eab308; --cyan: #38bdf8; --emerald: #10b981; --violet: #a78bfa; --rose: #f43f5e;
+    --ink: #f1f5f9; --muted: #94a3b8; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(circle at 50% 0%, #161f3a, var(--bg) 65%); color: var(--ink); font: 13px/1.5 Inter, -apple-system, system-ui, sans-serif; min-height: 100vh; }
+  header {
+    position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 18px; background: rgba(9,12,20,0.94); border-bottom: 1px solid var(--line); backdrop-filter: blur(12px);
+  }
+  .brand { font-family: var(--mono); font-weight: 900; letter-spacing: 0.08em; color: var(--gold); text-decoration: none; font-size: 13.5px; }
+  .pill { font-family: var(--mono); font-size: 10px; padding: 2px 8px; border-radius: 999px; background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7; font-weight: 700; }
+  .spacer { flex: 1; }
+  .btn, a.btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid #2d3b5d; background: #162038; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 11.5px; transition: 0.14s;
+  }
+  .btn:hover, a.btn:hover { border-color: var(--gold); background: #1e2c4d; }
+  .btn.gold { background: linear-gradient(135deg, #d97706, #eab308); color: #120d02; border-color: #fde047; }
+  .btn.em { background: linear-gradient(135deg, #059669, #10b981); color: #021a12; border-color: #6ee7b7; }
+  .btn.cyan { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.8); color: #bae6fd; }
+  .btn.violet { background: rgba(167,139,250,0.2); border-color: rgba(167,139,250,0.8); color: #ede9fe; }
+  .btn.sm { padding: 4px 9px; font-size: 10.5px; }
+  .btn.active { border-color: var(--gold); background: rgba(234,179,8,0.2); color: #fef08a; }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 18px 16px 64px; }
+
+  .hero {
+    display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: center;
+    background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(234,179,8,0.08) 52%, rgba(167,139,250,0.14));
+    border: 1px solid rgba(52,211,153,0.42); border-radius: 15px; padding: 20px 22px; margin-bottom: 18px;
+  }
+  .hero h1 { margin: 6px 0 8px; font-size: 24px; line-height: 1.2; }
+  .hero p { margin: 0 0 14px; color: #cbd5e1; }
+  .hero-shot { position: relative; border-radius: 11px; overflow: hidden; border: 1px solid #304166; aspect-ratio: 16/9; background: #0a0e1a; cursor: pointer; }
+  .hero-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero-thumbs { display: flex; gap: 6px; margin-top: 8px; }
+  .hero-thumbs img { width: 88px; height: 50px; object-fit: cover; border-radius: 6px; border: 2px solid transparent; cursor: pointer; opacity: 0.78; }
+  .hero-thumbs img.active, .hero-thumbs img:hover { border-color: var(--gold); opacity: 1; }
+
+  .filter-bar {
+    display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-bottom: 16px;
+    background: rgba(15,20,34,0.92); border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px;
+  }
+  .chip {
+    border: 1px solid #2a3759; background: #0b1020; color: #cbd5e1; border-radius: 999px;
+    padding: 4px 11px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .chip.active, .chip:hover { border-color: var(--cyan); color: #bae6fd; background: rgba(56,189,248,0.16); }
+  input, select, textarea {
+    background: #090d19; color: var(--ink); border: 1px solid #2b385a; border-radius: 8px; padding: 7px 10px; font: inherit;
+  }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 15px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    display: flex; flex-direction: column; transition: 0.14s;
+  }
+  .card:hover { border-color: var(--gold); transform: translateY(-2px); }
+  .card-media { aspect-ratio: 16/9; background: #090d18; overflow: hidden; position: relative; cursor: pointer; }
+  .card-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card-body { padding: 14px 15px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .card-title { font-size: 15.5px; font-weight: 900; color: #fff; }
+  .card-sub { font-size: 11.5px; color: var(--cyan); font-weight: 600; }
+  .tag { font-family: var(--mono); font-size: 9.5px; padding: 2px 7px; border-radius: 4px; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); color: #bae6fd; }
+  .tag.pub { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.45); color: #6ee7b7; }
+  .tag.click { cursor: pointer; }
+  .meta { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 9px; border-top: 1px solid #1e2944; margin-top: auto; }
+
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .box h2 { margin: 0 0 10px; font-family: var(--mono); font-size: 12px; color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; display: flex; justify-content: space-between; align-items: center; }
+  pre { background: #070b14; border: 1px solid #1e2a45; border-radius: 8px; padding: 10px 12px; font-family: var(--mono); font-size: 11px; color: #bae6fd; overflow-x: auto; max-height: 280px; }
+
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(4,6,12,0.92); z-index: 90; display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 20px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 92vw; max-height: 82vh; border-radius: 10px; border: 1px solid var(--gold); box-shadow: 0 20px 60px rgba(0,0,0,0.7); }
+  .toast { position: fixed; bottom: 16px; right: 16px; background: #111829; border: 1px solid var(--emerald); color: #a7f3d0; padding: 9px 14px; border-radius: 8px; font-weight: 800; opacity: 0; pointer-events: none; transition: 0.18s; z-index: 99; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">🎮 play.ce-net.com · OPEN ENTERTAINMENT</a>
+  <span class="pill">ALL GAMES FREE · EARN &amp; SELL WITH CE-NET ATTRIBUTION</span>
+  <div class="spacer"></div>
+  <button class="btn sm active" data-view="market">🕹 Games Marketplace</button>
+  <button class="btn sm em" data-view="build_ai">🤖 Build With AI &amp; Skills</button>
+  <button class="btn sm cyan" data-view="publisher">🚀 Multi-Publisher Exporter</button>
+  <button class="btn sm" data-view="submit">⬆ Publish Your Game</button>
+  <a class="btn sm gold" href="/emberwild/">⚔️ Play Emberwild</a>
+  <a class="btn sm violet" href="https://music.ce-net.com/">🎵 Harmony Music</a>
+  <a class="btn sm" href="/llms.txt" target="_blank">📄 llms.txt</a>
+</header>
+
+<div class="wrap" id="root"></div>
+
+<div class="lightbox" id="lightbox">
+  <img id="lbImg" src="" alt="Screenshot preview" />
+  <button class="btn gold" id="lbClose">✕ Close Preview</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let games = [], peers = [], harmonySongs = [];
+  let view = 'market';
+  let filters = { cat: 'all', pub: 'all', q: '', tag: '', sort: 'featured' };
+
+  function toast(msg) {
+    const el = $('toast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+  function openLightbox(src) { $('lbImg').src = src; $('lightbox').classList.add('open'); }
+  $('lbClose').onclick = () => $('lightbox').classList.remove('open');
+  $('lightbox').onclick = (e) => { if (e.target === $('lightbox')) $('lightbox').classList.remove('open'); };
+
+  async function fetchAll() {
+    const r = await fetch('/play-api/list_games').then((x) => x.json());
+    games = r.games || [];
+    peers = r.peers || [];
+    try {
+      const mr = await fetch('https://music.ce-net.com/ops/list_marketplace', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'song', status: 'published' }),
+      }).then((x) => x.json());
+      harmonySongs = (mr.items || []).slice(0, 6);
+    } catch (_) { harmonySongs = []; }
+    render();
+  }
+
+  function render() {
+    document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    if (view === 'build_ai') { renderBuildAiView(); return; }
+    if (view === 'publisher') { renderPublisherView(); return; }
+    if (view === 'submit') { renderSubmitView(); return; }
+    renderMarketplaceView();
+  }
+
+  function renderBuildAiView() {
+    const mcpCfg = JSON.stringify({
+      mcpServers: {
+        'ce-play-games': { url: 'https://play.ce-net.com/play-api/mcp', transport: 'streamable-http' },
+        'harmony-music': { url: 'https://music.ce-net.com/mcp', transport: 'streamable-http' },
+      },
+    }, null, 2);
+    const skillCmd = 'mkdir -p ~/.agents/skills/ce-game-builder ~/.agents/skills/harmony-music-studio && \\\ncurl -sSL https://play.ce-net.com/skills/ce-game-builder/SKILL.md -o ~/.agents/skills/ce-game-builder/SKILL.md && \\\ncurl -sSL https://music.ce-net.com/skills/harmony-music-studio/SKILL.md -o ~/.agents/skills/harmony-music-studio/SKILL.md';
+
+    $('root').innerHTML = `
+      <div class="box" style="border-color:rgba(16,185,129,0.55)">
+        <h2>⚡ Start Your Own Open-Source Game in 60 Seconds (1-Click Runnable Starter .ZIP)
+          <span class="pill">FREE · EARN &amp; SELL WITH CE-NET CREDIT</span>
+        </h2>
+        <p style="color:#cbd5e1;margin-top:0">
+          Download a complete runnable project folder pre-wired with <b>Harmony audio</b>, <code>.mcp.json</code>, <code>SKILL.md</code>, <code>llms.txt</code>, <code>ce-game.json</code>, and the <b>"Powered by ce-net"</b> credits badge — ready for Claude, Antigravity, Cursor, Codex, or your own browser!
+        </p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:10px">
+          <div><label class="meta">Your Game Name</label><input id="stName" style="width:100%" value="Starlight Frontier" /></div>
+          <div><label class="meta">Starter Template</label>
+            <select id="stTpl" style="width:100%">
+              <option value="3d_three">🌌 3D Sci-Fi / Voxel Starter + Harmony Synth</option>
+              <option value="2d_arcade">🕹 2D 60fps Arcade Canvas + Harmony SFX</option>
+              <option value="rust_mp">🦀 Rust Authoritative Multiplayer Starter</option>
+            </select>
+          </div>
+          <div><label class="meta">Creator Handle</label><input id="stAuthor" style="width:100%" value="community" /></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn gold" id="btnDlStarter">⬇ Download Runnable Game Starter (.ZIP)</button>
+          <a class="btn em" href="https://github.com/Leif-Rydenfalk/emberwild" target="_blank" rel="noopener">⚔️ Fork Full Emberwild (3D + Rust MP)</a>
+          <a class="btn violet" href="https://github.com/Leif-Rydenfalk/harmony" target="_blank" rel="noopener">🎵 Fork Harmony Audio &amp; DAW</a>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px">
+        <div class="box">
+          <h2>🧠 Install AI Agent Skills (1 Command) <a class="btn sm" href="/skills/ce-game-builder/SKILL.md" target="_blank">View SKILL.md ↗</a></h2>
+          <p class="meta" style="margin-top:0">Works with Antigravity, Claude Code, Codex, Cursor, and any Agent Skills client:</p>
+          <pre>${skillCmd}</pre>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn sm cyan" id="btnCopySkill">📋 Copy 1-Line Skill Install</button>
+            <a class="btn sm" href="/llms.txt" target="_blank">📄 play.ce-net.com/llms.txt</a>
+            <a class="btn sm" href="/llms-full.txt" target="_blank">📚 llms-full.txt</a>
+            <a class="btn sm violet" href="https://music.ce-net.com/llms.txt" target="_blank">🎵 music.ce-net.com/llms.txt</a>
+          </div>
+        </div>
+
+        <div class="box">
+          <h2>🤖 Connect Any AI Over MCP (Games + Music) <span class="tag pub">LIVE STREAMABLE HTTP</span></h2>
+          <p class="meta" style="margin-top:0">Drop into Claude Desktop, Antigravity, Cursor, or any MCP client:</p>
+          <pre>${mcpCfg}</pre>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn sm gold" id="btnCopyMcpCfg">📋 Copy MCP JSON</button>
+            <button class="btn sm em" id="btnTestPlayMcp">⚡ Test Live MCP tools/list</button>
+          </div>
+          <pre id="playMcpOut" style="display:none;margin-top:8px;color:#a7f3d0"></pre>
+        </div>
+      </div>
+    `;
+
+    $('btnDlStarter').onclick = async () => {
+      toast('📦 Building runnable Game Starter .ZIP…');
+      const r = await fetch('/play-api/download_game_starter_zip', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: $('stName').value, template: $('stTpl').value, author: $('stAuthor').value }),
+      });
+      if (!r.ok) return toast('❌ Starter ZIP failed');
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${($('stName').value || 'my-game').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-starter.zip`;
+      a.click();
+      toast('✅ Downloaded runnable Game Starter .ZIP!');
+    };
+    $('btnCopySkill').onclick = () => { navigator.clipboard?.writeText(skillCmd); toast('📋 Copied Agent Skill install command!'); };
+    $('btnCopyMcpCfg').onclick = () => { navigator.clipboard?.writeText(mcpCfg); toast('📋 Copied Dual MCP config JSON!'); };
+    $('btnTestPlayMcp').onclick = async () => {
+      const out = $('playMcpOut'); out.style.display = 'block'; out.textContent = 'Calling POST /play-api/mcp -> tools/list…';
+      const j = await fetch('/play-api/mcp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      }).then((x) => x.json());
+      out.textContent = JSON.stringify(j.result || j, null, 2);
+    };
+  }
+
+  function renderMarketplaceView() {
+    const ew = games.find((g) => g.id === 'emberwild') || games[0] || {};
+    const shots = ew.screenshots || ['/play-static/screenshots/emberwild-01-vista.png'];
+    const filtered = games.filter((g) => {
+      if (filters.cat !== 'all' && g.category !== filters.cat) return false;
+      if (filters.pub !== 'all' && !(g.publishers || []).includes(filters.pub)) return false;
+      if (filters.tag && !(g.tags || []).includes(filters.tag)) return false;
+      if (filters.q) {
+        const hay = `${g.title} ${g.tagline} ${g.description} ${g.author} ${(g.tags || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(filters.q.toLowerCase())) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      if (filters.sort === 'az') return String(a.title).localeCompare(String(b.title));
+      if (filters.sort === 'newest') return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+      return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+    });
+
+    $('root').innerHTML = `
+      <section class="hero">
+        <div>
+          <span class="tag pub">★ FREE TO PLAY · BUILD, MONETIZE &amp; SELL WITH CE-NET CREDIT</span>
+          <h1>⚔️ ${ew.title || 'Emberwild'} — Free Open Entertainment Network</h1>
+          <p>${ew.description || ''} <b style="color:#6ee7b7">Every game here is free — and anyone can build, sell &amp; earn money on Steam, itch.io, Epic, or anywhere by crediting ce-net, play.ce-net.com &amp; music.ce-net.com!</b></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <a class="btn gold" href="${ew.play_url || '/emberwild/'}">▶ Play Emberwild Now (Browser)</a>
+            <a class="btn em" href="${ew.github_url || 'https://github.com/Leif-Rydenfalk/emberwild'}" target="_blank" rel="noopener">⬇ Open Source on GitHub</a>
+            <button class="btn cyan" id="btnHeroPub">🚀 Export for Steam / itch / Epic / GOG</button>
+            <a class="btn violet" href="https://music.ce-net.com/">🎵 Open Harmony Music Studio</a>
+          </div>
+          <div class="meta">License: <b>${ew.license || 'AGPL-3.0 + Mod Exception'}</b> · Audio Component: <b>Harmony (MIT)</b></div>
+        </div>
+        <div>
+          <div class="hero-shot" id="heroShotBox"><img id="heroMainImg" src="${shots[0]}" alt="Emberwild live screenshot" /></div>
+          <div class="hero-thumbs" id="heroThumbs">
+            ${shots.map((s, i) => `<img src="${s}" class="${i === 0 ? 'active' : ''}" data-src="${s}" alt="Screenshot ${i + 1}" />`).join('')}
+          </div>
+        </div>
+      </section>
+
+      <div class="filter-bar">
+        <input id="fSearch" placeholder="Search games, music, voxel, sci-fi, creators…" value="${filters.q.replace(/"/g, '&quot;')}" style="flex:1;min-width:210px" />
+        <button class="chip ${filters.cat === 'all' ? 'active' : ''}" data-cat="all">🌟 All</button>
+        <button class="chip ${filters.cat === '3d_game' ? 'active' : ''}" data-cat="3d_game">⚔️ 3D Games</button>
+        <button class="chip ${filters.cat === 'music_audio' ? 'active' : ''}" data-cat="music_audio">🎵 Music &amp; Audio</button>
+        <button class="chip ${filters.cat === 'sandbox_sim' ? 'active' : ''}" data-cat="sandbox_sim">🌊 Sandbox &amp; Sim</button>
+        <select id="fPub">
+          <option value="all" ${filters.pub === 'all' ? 'selected' : ''}>All Publishers</option>
+          <option value="steam" ${filters.pub === 'steam' ? 'selected' : ''}>Steam</option>
+          <option value="itch" ${filters.pub === 'itch' ? 'selected' : ''}>itch.io</option>
+          <option value="epic" ${filters.pub === 'epic' ? 'selected' : ''}>Epic Games</option>
+          <option value="gog" ${filters.pub === 'gog' ? 'selected' : ''}>GOG</option>
+          <option value="web" ${filters.pub === 'web' ? 'selected' : ''}>Web / Browser</option>
+          <option value="federated" ${filters.pub === 'federated' ? 'selected' : ''}>Federated .cell/</option>
+        </select>
+        <select id="fSort">
+          <option value="featured" ${filters.sort === 'featured' ? 'selected' : ''}>★ Featured</option>
+          <option value="newest" ${filters.sort === 'newest' ? 'selected' : ''}>🕒 Newest</option>
+          <option value="az" ${filters.sort === 'az' ? 'selected' : ''}>🔤 A → Z</option>
+        </select>
+        ${filters.tag ? `<span class="tag pub">#${filters.tag}</span><button class="btn sm" id="btnClrTag">✕</button>` : ''}
+        <span class="meta">Showing ${filtered.length} of ${games.length}</span>
+      </div>
+
+      <div class="grid" style="margin-bottom:24px">
+        ${filtered.map((g) => `
+          <div class="card">
+            <div class="card-media" data-lb="${(g.screenshots || [])[0] || ''}">
+              ${(g.screenshots || [])[0] ? `<img src="${g.screenshots[0]}" alt="${g.title}" />` : `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">No screenshot yet</div>`}
+            </div>
+            <div class="card-body">
+              <div class="card-title">${g.title}</div>
+              <div class="card-sub">${g.tagline || ''}</div>
+              <div class="meta"><span style="color:#6ee7b7;font-weight:800">FREE</span> · by <b>${g.author}</b> · ${g.license}</div>
+              <div style="color:#cbd5e1;font-size:12px">${g.description || ''}</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                ${(g.publishers || []).map((p) => `<span class="tag pub">${p.toUpperCase()}</span>`).join('')}
+                ${(g.tags || []).slice(0, 4).map((t) => `<span class="tag click" data-tag="${t}">#${t}</span>`).join('')}
+              </div>
+              <div class="actions">
+                <a class="btn sm gold" href="${g.play_url}" target="${g.play_url.startsWith('https://play.ce-net.com') ? '_self' : '_blank'}">▶ Launch / Play</a>
+                <button class="btn sm cyan" data-pubgame="${g.id}">🚀 Publish Kit</button>
+                ${g.github_url ? `<a class="btn sm" href="${g.github_url}" target="_blank" rel="noopener">GitHub</a>` : ''}
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      ${harmonySongs.length ? `
+      <div class="box">
+        <h2>🎵 Live Songs &amp; Soundtracks from Harmony (music.ce-net.com) <a class="btn sm violet" href="https://music.ce-net.com/">Browse Full Music Marketplace →</a></h2>
+        <div class="grid">
+          ${harmonySongs.map((s) => `
+            <div class="card" style="padding:12px 14px">
+              <div class="card-title" style="font-size:13.5px">${s.name}</div>
+              <div class="card-sub">${s.subtitle || ''}</div>
+              <div class="meta" style="margin:4px 0 8px">by ${s.author || 'community'} · ${s.license || 'MIT'}${s.bpm ? ` · ${s.bpm} BPM` : ''}</div>
+              <div style="display:flex;gap:6px">
+                <a class="btn sm gold" href="https://music.ce-net.com/${(s.launch_url || 'marketplace.html').replace(/^\//, '')}" target="_blank">▶ Play in Harmony</a>
+                <a class="btn sm" href="https://music.ce-net.com/marketplace.html?item=${encodeURIComponent(s.id)}" target="_blank">Details</a>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>` : ''}
+    `;
+
+    $('heroShotBox').onclick = () => openLightbox($('heroMainImg').src);
+    document.querySelectorAll('#heroThumbs img').forEach((im) => {
+      im.onclick = () => {
+        $('heroMainImg').src = im.dataset.src;
+        document.querySelectorAll('#heroThumbs img').forEach((x) => x.classList.toggle('active', x === im));
+      };
+    });
+    $('btnHeroPub').onclick = () => { view = 'publisher'; render(); };
+    $('fSearch').oninput = (e) => { filters.q = e.target.value; renderMarketplaceView(); };
+    document.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { filters.cat = b.dataset.cat; renderMarketplaceView(); });
+    $('fPub').onchange = (e) => { filters.pub = e.target.value; renderMarketplaceView(); };
+    $('fSort').onchange = (e) => { filters.sort = e.target.value; renderMarketplaceView(); };
+    if ($('btnClrTag')) $('btnClrTag').onclick = () => { filters.tag = ''; renderMarketplaceView(); };
+    document.querySelectorAll('[data-tag]').forEach((el) => el.onclick = () => { filters.tag = el.dataset.tag; renderMarketplaceView(); });
+    document.querySelectorAll('[data-lb]').forEach((el) => { if (el.dataset.lb) el.onclick = () => openLightbox(el.dataset.lb); });
+    document.querySelectorAll('[data-pubgame]').forEach((b) => b.onclick = () => { view = 'publisher'; renderPublisherView(b.dataset.pubgame); });
+  }
+
+  async function renderPublisherView(preGameId = 'emberwild') {
+    const g0 = games.find((g) => g.id === preGameId) || games[0] || {};
+    const CAPSULES = [
+      { id: 'steam_header',  label: 'Steam Header Capsule',   w: 460,  h: 215,  badge: 'STEAM' },
+      { id: 'steam_main',    label: 'Steam Main Capsule',     w: 616,  h: 353,  badge: 'STEAM' },
+      { id: 'steam_small',   label: 'Steam Small Capsule',    w: 231,  h: 87,   badge: 'STEAM' },
+      { id: 'steam_lib',     label: 'Steam Library Portrait', w: 600,  h: 900,  badge: 'STEAM' },
+      { id: 'steam_hero',    label: 'Steam Library Hero',     w: 1920, h: 620,  badge: 'STEAM' },
+      { id: 'itch_cover',    label: 'itch.io Store Cover',    w: 630,  h: 500,  badge: 'ITCH.IO' },
+      { id: 'epic_hero',     label: 'Epic / GOG Landscape',   w: 1920, h: 1080, badge: 'EPIC / GOG' },
+      { id: 'app_icon',      label: 'iOS / Android Icon',     w: 1024, h: 1024, badge: 'MOBILE' },
+    ];
+
+    $('root').innerHTML = `
+      <div class="box">
+        <h2>🚀 In-Browser Universal Game Publisher Studio (Steam · itch.io · Epic · GOG · Consoles · Mobile · Web)
+          <span class="pill" id="readyPctPill">—% READY</span>
+        </h2>
+        <p style="color:#cbd5e1;margin-top:0">
+          Prepare, validate, generate official capsule art at exact storefront pixel dimensions, and download a complete ready-to-upload <b>.ZIP release kit</b> for every major gaming launcher — 100% in your browser.
+        </p>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:8px;margin-bottom:12px">
+          <div><label class="meta">Game</label><select id="pGame" style="width:100%">${games.map((g) => `<option value="${g.id}" ${g.id === preGameId ? 'selected' : ''}>${g.title}</option>`).join('')}</select></div>
+          <div><label class="meta">Target Launcher / Platform</label>
+            <select id="pTarget" style="width:100%">
+              <option value="all">🌐 ALL Platforms (.ZIP)</option>
+              <option value="steam">🎮 Steam (Steamworks VDF)</option>
+              <option value="itch">🎲 itch.io (.itch.toml + butler)</option>
+              <option value="epic">⚡ Epic Games Store (BPT)</option>
+              <option value="gog">🌌 GOG Galaxy</option>
+              <option value="desktop">🖥 Desktop / Consoles (Tauri/Electron)</option>
+              <option value="mobile">📱 iOS / Android / PWA</option>
+              <option value="federated">🔗 Federated ce-net Node</option>
+            </select>
+          </div>
+          <div><label class="meta">Publisher Legal Name</label><input id="pAuthor" style="width:100%" value="Leif Rydenfalk" /></div>
+          <div><label class="meta">Release Version</label><input id="pVer" style="width:100%" value="1.0.0" /></div>
+          <div><label class="meta">Steam AppID (from Steamworks)</label><input id="pSteamApp" style="width:100%" placeholder="e.g. 3456780" /></div>
+          <div><label class="meta">Steam Branch</label><input id="pSteamBranch" style="width:100%" value="default" /></div>
+          <div><label class="meta">itch.io Creator Handle</label><input id="pItchUser" style="width:100%" value="leif-rydenfalk" /></div>
+          <div><label class="meta">Epic Org ID (optional)</label><input id="pEpicOrg" style="width:100%" placeholder="o-xxxxxxxx" /></div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <button class="btn gold" id="btnDownloadZip">⬇ Download Complete Release Kit (.ZIP)</button>
+          <button class="btn em" id="btnGenBundle">⚡ Refresh Configs &amp; Checklist</button>
+          <button class="btn cyan" id="btnCopyBundle">📋 Copy JSON Bundle</button>
+          <a class="btn sm" href="https://partner.steamgames.com/" target="_blank" rel="noopener">🎮 Steamworks Portal ↗</a>
+          <a class="btn sm" href="https://itch.io/dashboard" target="_blank" rel="noopener">🎲 itch.io Dashboard ↗</a>
+          <a class="btn sm" href="https://dev.epicgames.com/portal/" target="_blank" rel="noopener">⚡ Epic Dev Portal ↗</a>
+          <a class="btn sm" href="https://www.gog.com/submit-your-game" target="_blank" rel="noopener">🌌 GOG Submit ↗</a>
+        </div>
+
+        <div id="pubChecksHost" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;margin-bottom:14px"></div>
+      </div>
+
+      <!-- LIVE IN-BROWSER CAPSULE ART GENERATOR (EXACT STEAM, ITCH.IO, EPIC & APP STORE SIZES!) -->
+      <div class="box">
+        <h2>🎨 In-Browser Storefront Capsule &amp; Cover Art Generator (Exact Steam / itch.io / Epic / App Store Sizes)
+          <span class="meta">Pure Canvas 2D · Zero Photoshop Needed</span>
+        </h2>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+          <label class="meta">Source Screenshot:</label>
+          <select id="capShotSel"></select>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer">
+            <input type="checkbox" id="capShowText" checked /> Render Title &amp; Tagline Overlay
+          </label>
+          <button class="btn sm cyan" id="btnRenderCapsules">🔄 Re-Render All Capsules</button>
+        </div>
+        <div id="capsuleGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px"></div>
+      </div>
+
+      <div class="box">
+        <h2>📄 Generated Launcher Configs, VDFs, Butler Scripts &amp; Storefront Copy <span class="meta" id="pubFileCnt"></span></h2>
+        <div id="pubFilesHost"></div>
+      </div>
+    `;
+
+    let lastBundle = null;
+    function getOpts() {
+      return {
+        author: $('pAuthor').value.trim() || 'Leif Rydenfalk',
+        version: $('pVer').value.trim() || '1.0.0',
+        steam_app_id: $('pSteamApp').value.trim(),
+        steam_branch: $('pSteamBranch').value.trim() || 'default',
+        itch_user: $('pItchUser').value.trim() || 'leif-rydenfalk',
+        epic_org_id: $('pEpicOrg').value.trim(),
+      };
+    }
+
+    function syncShotDropdown() {
+      const g = games.find((x) => x.id === $('pGame').value) || games[0] || {};
+      const shots = g.screenshots || [];
+      $('capShotSel').innerHTML = shots.map((s, i) => `<option value="${s}">Screenshot ${i + 1} (${s.split('/').pop()})</option>`).join('') || '<option value="">None</option>';
+    }
+
+    function renderAllCapsules() {
+      const g = games.find((x) => x.id === $('pGame').value) || games[0] || {};
+      const src = $('capShotSel').value;
+      const showText = $('capShowText').checked;
+      const host = $('capsuleGrid');
+      host.innerHTML = '';
+      if (!src) { host.innerHTML = '<div class="meta">No screenshot available for this game.</div>'; return; }
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        CAPSULES.forEach((cap) => {
+          const card = document.createElement('div');
+          card.style.cssText = 'background:#0a0f1c;border:1px solid #243252;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px';
+          const cv = document.createElement('canvas');
+          cv.width = cap.w; cv.height = cap.h;
+          const ctx = cv.getContext('2d');
+          // Center-crop cover fit
+          const scale = Math.max(cap.w / img.width, cap.h / img.height);
+          const sw = img.width * scale, sh = img.height * scale;
+          ctx.drawImage(img, (cap.w - sw) / 2, (cap.h - sh) / 2, sw, sh);
+          if (showText) {
+            const grad = ctx.createLinearGradient(0, cap.h * 0.35, 0, cap.h);
+            grad.addColorStop(0, 'rgba(7,9,15,0.0)');
+            grad.addColorStop(1, 'rgba(7,9,15,0.88)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, cap.w, cap.h);
+            const fz = Math.max(16, Math.round(Math.min(cap.w * 0.11, cap.h * 0.24)));
+            ctx.font = `900 ${fz}px system-ui, -apple-system, sans-serif`;
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 12;
+            const cleanTitle = (g.title || 'Emberwild').split('·')[0].trim().toUpperCase();
+            ctx.fillText(cleanTitle, Math.round(cap.w * 0.05), Math.round(cap.h * 0.80));
+            if (cap.h >= 200) {
+              const sfz = Math.max(11, Math.round(fz * 0.36));
+              ctx.font = `700 ${sfz}px ui-monospace, monospace`;
+              ctx.fillStyle = '#6ee7b7';
+              ctx.fillText('OPEN SOURCE · RUST MULTIPLAYER · HARMONY AUDIO', Math.round(cap.w * 0.05), Math.round(cap.h * 0.91));
+            }
+          }
+          const preview = document.createElement('img');
+          preview.src = cv.toDataURL('image/png');
+          preview.style.cssText = 'width:100%;max-height:140px;object-fit:contain;background:#05070d;border-radius:6px;border:1px solid #1e2a45;cursor:pointer';
+          preview.onclick = () => openLightbox(preview.src);
+          const hdr = document.createElement('div');
+          hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px';
+          hdr.innerHTML = `<span style="font-weight:800;font-size:11.5px">${cap.label}</span><span class="tag pub">${cap.w}×${cap.h}</span>`;
+          const dl = document.createElement('a');
+          dl.className = 'btn sm gold';
+          dl.style.justifyContent = 'center';
+          dl.href = preview.src;
+          dl.download = `${g.id || 'game'}_${cap.id}_${cap.w}x${cap.h}.png`;
+          dl.textContent = `⬇ Download ${cap.badge} PNG (${cap.w}×${cap.h})`;
+          card.appendChild(hdr); card.appendChild(preview); card.appendChild(dl);
+          host.appendChild(card);
+        });
+      };
+      img.src = src;
+    }
+
+    async function loadBundle() {
+      const r = await fetch('/play-api/export_publisher_bundle', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_id: $('pGame').value, publisher: $('pTarget').value, opts: getOpts() }),
+      }).then((x) => x.json());
+      lastBundle = r;
+      $('readyPctPill').textContent = `${r.ready_pct || 0}% READY`;
+      $('pubFileCnt').textContent = `${r.file_count || 0} files generated`;
+      $('pubChecksHost').innerHTML = (r.checks || []).map((c) => `
+        <div style="background:#0a0f1c;border:1px solid ${c.ok ? 'rgba(16,185,129,0.5)' : 'rgba(234,179,8,0.45)'};border-radius:8px;padding:7px 10px;font-size:11px;color:${c.ok ? '#a7f3d0' : '#fde68a'}">
+          ${c.ok ? '✅' : '⚠️'} ${c.label}
+        </div>
+      `).join('');
+      $('pubFilesHost').innerHTML = Object.entries(r.files || {}).map(([name, content]) => `
+        <div style="margin-bottom:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span style="font-family:var(--mono);font-size:11px;color:#6ee7b7">📄 ${name}</span>
+            <button class="btn sm" data-copyfile="${encodeURIComponent(content)}">📋 Copy</button>
+          </div>
+          <pre>${content.replace(/</g, '&lt;')}</pre>
+        </div>
+      `).join('');
+      document.querySelectorAll('[data-copyfile]').forEach((b) => {
+        b.onclick = () => { navigator.clipboard?.writeText(decodeURIComponent(b.dataset.copyfile)); toast('📋 Copied file contents!'); };
+      });
+    }
+
+    $('btnGenBundle').onclick = loadBundle;
+    $('pGame').onchange = () => { syncShotDropdown(); loadBundle(); renderAllCapsules(); };
+    $('pTarget').onchange = loadBundle;
+    $('capShotSel').onchange = renderAllCapsules;
+    $('capShowText').onchange = renderAllCapsules;
+    $('btnRenderCapsules').onclick = renderAllCapsules;
+    $('btnCopyBundle').onclick = () => { if (lastBundle) { navigator.clipboard?.writeText(JSON.stringify(lastBundle, null, 2)); toast('📋 Copied multi-publisher bundle JSON!'); } };
+    $('btnDownloadZip').onclick = async () => {
+      toast('📦 Building multi-platform release .ZIP (configs + screenshots)…');
+      const resp = await fetch('/play-api/download_publisher_zip', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_id: $('pGame').value, publisher: $('pTarget').value, opts: getOpts() }),
+      });
+      if (!resp.ok) return toast('❌ ZIP build failed');
+      const blob = await resp.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${$('pGame').value}-${$('pTarget').value}-release-kit.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('✅ Downloaded complete Release Kit .ZIP!');
+    };
+
+    syncShotDropdown();
+    loadBundle();
+    renderAllCapsules();
+  }
+
+  function renderSubmitView() {
+    $('root').innerHTML = `
+      <div class="box">
+        <h2>⬆ Publish Any Open-Source Game or Connect Your Own Domain</h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label class="meta">Game Title</label><input id="sTitle" style="width:100%;margin-bottom:8px" placeholder="e.g. Nebula Drifter" />
+            <label class="meta">Tagline</label><input id="sTagline" style="width:100%;margin-bottom:8px" placeholder="Short hook" />
+            <label class="meta">Play URL (Public https:// — any domain you host!)</label><input id="sPlay" style="width:100%;margin-bottom:8px" placeholder="https://game.yourdomain.com/" />
+            <label class="meta">GitHub Open-Source URL</label><input id="sGh" style="width:100%;margin-bottom:8px" placeholder="https://github.com/you/your-game" />
+          </div>
+          <div>
+            <label class="meta">Author / Studio</label><input id="sAuthor" style="width:100%;margin-bottom:8px" value="community" />
+            <label class="meta">License</label><input id="sLic" style="width:100%;margin-bottom:8px" value="AGPL-3.0 + Mod Exception" />
+            <label class="meta">Screenshot URL (optional https://)</label><input id="sShot" style="width:100%;margin-bottom:8px" placeholder="https://.../screenshot.png" />
+            <label class="meta">Description</label><textarea id="sDesc" rows="3" style="width:100%"></textarea>
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button class="btn em" id="btnPubNow">🚀 Publish Live to play.ce-net.com</button>
+        </div>
+      </div>
+    `;
+    $('btnPubNow').onclick = async () => {
+      const r = await fetch('/play-api/publish_game', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: $('sTitle').value, tagline: $('sTagline').value, play_url: $('sPlay').value,
+          github_url: $('sGh').value, author: $('sAuthor').value, license: $('sLic').value,
+          screenshots: $('sShot').value ? [$('sShot').value] : [], description: $('sDesc').value,
+        }),
+      }).then((x) => x.json());
+      if (!r.ok) return toast('❌ ' + (r.error || 'Failed'));
+      toast(`🚀 Published "${r.game.title}" live!`);
+      view = 'market';
+      fetchAll();
+    };
+  }
+
+  document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { view = b.dataset.view; render(); });
+  fetchAll();
+})();
+</script>
+</body>
+</html>
