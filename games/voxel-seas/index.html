@@ -29,7 +29,7 @@
   /* ---------- touch controls ---------- */
   .tui{position:fixed;inset:0;pointer-events:none;z-index:4}
   .tui-stickzone{position:absolute;left:0;bottom:0;width:46%;height:55%;pointer-events:auto;touch-action:none}
-  .tui-base{position:absolute;left:50%;top:50%;width:124px;height:124px;margin:0;transform:translate(-50%,-50%);
+  .tui-base{position:absolute;left:calc(94px + var(--sal));top:calc(100% - 94px - var(--sab));width:124px;height:124px;margin:0;transform:translate(-50%,-50%);
     border:2px solid rgba(244,236,216,.3);border-radius:50%;background:rgba(8,20,28,.26);transition:opacity .2s;opacity:.65}
   .tui-base.live{opacity:1;border-color:rgba(232,182,74,.75)}
   .tui-knob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;
@@ -46,7 +46,7 @@
   }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
-<script src="/play-static/assets/report.js" data-game="voxel-seas" data-version="f0481fd" data-corner="top-right"></script></head>
+<script src="/play-static/assets/report.js" data-game="voxel-seas" data-version="e0176e9" data-corner="top-right"></script></head>
 <body>
 <canvas id="c"></canvas>
 <div id="hud-root"></div>

@@ -75,6 +75,71 @@
    "price": "FREE"
   },
   {
+   "id": "spacegame",
+   "title": "Spacegame",
+   "tagline": "You crash on a living moon. Survive, dig, build a rocket and leave.",
+   "category": "adventure",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "MIT OR Apache-2.0",
+   "play_url": "https://play.ce-net.com/play-static/games/spacegame/",
+   "github_url": "https://github.com/Leif-Rydenfalk/spacegame",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": false,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/spacegame-1.webp",
+    "/play-static/screenshots/spacegame-2.webp",
+    "/play-static/screenshots/spacegame-3.webp",
+    "/play-static/screenshots/spacegame-4.webp",
+    "/play-static/screenshots/spacegame-5.webp"
+   ],
+   "tags": [
+    "space",
+    "survival"
+   ],
+   "description": "Two acts: first a glowing forest where you mine, power a base and command robots, then real orbital flight among the moons and planets.",
+   "price": "FREE"
+  },
+  {
+   "id": "everbrick",
+   "title": "Everbrick",
+   "tagline": "A whole world made of loose bricks. Pull it apart and build a machine out of it.",
+   "category": "sandbox",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "AGPL-3.0",
+   "play_url": "https://play.ce-net.com/play-static/games/everbrick/",
+   "github_url": "https://github.com/Leif-Rydenfalk/everbrick",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": false,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/everbrick-1.webp",
+    "/play-static/screenshots/everbrick-2.webp"
+   ],
+   "tags": [
+    "building",
+    "bricks"
+   ],
+   "description": "Smash a street into bricks, then build something that drives, flies or fires. Parts do what they look like they do.",
+   "price": "FREE"
+  },
+  {
    "id": "veloren",
    "title": "Veloren",
    "tagline": "An open world of blocks, caves, towns and boss fights.",
@@ -184,6 +249,36 @@
    ],
    "tags": [],
    "description": "A quick online strategy game. Expand, make alliances and break them. Matches fill in seconds.",
+   "price": "FREE"
+  },
+  {
+   "id": "replicate",
+   "title": "Replicate",
+   "tagline": "You are one small robot arm. Build a copy of yourself, then cover a planet.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "AGPL-3.0",
+   "play_url": "https://play.ce-net.com/play-static/games/replicate/",
+   "github_url": "https://github.com/Leif-Rydenfalk/game-self-replicate",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": false,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/replicate-1.webp"
+   ],
+   "tags": [
+    "factory",
+    "automation"
+   ],
+   "description": "A factory puzzle that zooms out: a bench becomes a tile in a factory, the factory becomes a tile in a region, and the regions cover a world.",
    "price": "FREE"
   },
   {
@@ -841,6 +936,36 @@
     "synth"
    ],
    "description": "A music studio with synths, an orchestra, live recording and AI mixing. The games here use it for their sound.",
+   "price": "FREE"
+  },
+  {
+   "id": "voxel-seas",
+   "title": "Voxel Seas",
+   "tagline": "An early experiment: fly around a small boat on an open sea.",
+   "category": "sandbox",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "AGPL-3.0",
+   "play_url": "https://play.ce-net.com/play-static/games/voxel-seas/",
+   "github_url": "https://github.com/Leif-Rydenfalk/voxel-seas",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": false,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/voxel-seas-1.webp"
+   ],
+   "tags": [
+    "voxel",
+    "unfinished"
+   ],
+   "description": "Not a full game yet. The sea and the boat are there, and islands and sailing are waiting for someone to build them.",
    "price": "FREE"
   }
  ]

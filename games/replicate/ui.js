@@ -508,7 +508,8 @@
          <p><b>Zoom out</b> and <b>Zoom in</b> move between scales. Pinch to magnify the board, drag with an empty hand to move around.</p>
          <details><summary>How the machines work</summary>${rules}</details>`
       : `${rules}<p><kbd>1</kbd>-<kbd>8</kbd> pick · <kbd>R</kbd> rotate · <kbd>X</kbd> remove · right-click removes · <kbd>Esc</kbd> drop tool · drag to paint conveyors</p>`}
-    <p style="font-size:12px"><a href="#" id="wipe" style="color:#98a0ab">Wipe save and restart</a></p>`, 'Play');
+    <p style="font-size:12px"><a href="#" id="wipe" style="color:#98a0ab">Wipe save and restart</a>${window.ceReport ? ' &nbsp; <a href="#" id="report" style="color:#98a0ab">Report a problem</a>' : ''}</p>`, 'Play');
+    if ($('report')) $('report').onclick = (e) => { e.preventDefault(); window.ceReport('replicate', 'Replicate'); };
     $('wipe').onclick = (e) => { e.preventDefault(); if (confirm('Wipe the save and start over?')) { try { localStorage.removeItem(SAVE); } catch (_) {} G = S.newGame(); pv.faced = false; $('over').classList.remove('show'); buildTools(); } };
   }
   function showWin() {

@@ -16,7 +16,7 @@ const kind = (g) => OLD[g.category] || g.category;
 const runs = (g) => g.runs_on || ['browser'];
 const web = (g) => runs(g).includes('browser');
 const where = (g) => runs(g).map((r, i) => i && r === 'phone' ? 'phone' : RUNS[r] || r).join(', ').replace(/, ([^,]*)$/, ' and $1');
-const go = (g) => `<a class="btn go" href="${url(g.play_url)}"${web(g) ? '' : ' target="_blank" rel="noopener"'} aria-label="${web(g) ? 'Play' : 'Download'} ${esc(g.title)}">${web(g) ? 'Play' : 'Download'}</a>`;
+const go = (g) => `<a class="btn go" href="${url(String(g.play_url).replace('https://play.ce-net.com/play-static/', '/play-static/'))}"${web(g) ? '' : ' target="_blank" rel="noopener"'} aria-label="${web(g) ? 'Play' : 'Download'} ${esc(g.title)}">${web(g) ? 'Play' : 'Download'}</a>`;
 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
 async function copy(text, what) { try { await navigator.clipboard.writeText(text); toast(`Copied ${what}`); } catch { toast('Your browser blocked copying. Select the text instead.'); } }

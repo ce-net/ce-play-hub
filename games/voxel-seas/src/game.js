@@ -25,7 +25,12 @@ export async function startGame(canvas, root) {
   const TOUCH = q.get('touch') === '1' ? true : q.get('touch') === '0' ? false
     : (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints | 0) > 0);
   T.touch = TOUCH;
-  if (TOUCH) document.body.classList.add('touch');
+  if (TOUCH) { // nothing on the page may scroll, zoom, select or pop a callout while you are flying
+    document.body.classList.add('touch');
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('dblclick', (e) => e.preventDefault());
+  }
   const help = document.getElementById('boot-help');
   if (help) help.textContent = TOUCH
     ? 'Left thumb stick to fly. Drag anywhere else to look around. Up, Down and Fast are the buttons on the right.'
@@ -72,7 +77,7 @@ export async function startGame(canvas, root) {
     ? 'Left thumb stick to fly · drag to look around · Up, Down and Fast on the right'
     : 'Click to capture the mouse · WASD to fly · Space and C for up and down · Shift for fast';
   const dropIntro = () => { intro.classList.add('gone'); setTimeout(() => intro.remove(), 900); };
-  const controls = new Controls(canvas, game, { touch: TOUCH, root, onInput: dropIntro }), hud = new Hud(root);
+  const controls = new Controls(canvas, game, { touch: TOUCH, root, onInput: dropIntro }), hud = new Hud(root, { short: TOUCH });
   T.game = game; T.controls = controls;
   T.setCamera = (pos, yp) => { game.player.pos = [...pos]; if (yp) { game.player.yaw = yp[0]; game.player.pitch = yp[1]; } };
   if (shot && SHOTS[shot]) T.setCamera(SHOTS[shot][0], [SHOTS[shot][1], SHOTS[shot][2]]);
