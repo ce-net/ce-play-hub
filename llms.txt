@@ -1,6 +1,6 @@
 # play.ce-net.com — Open-Source Games, Multi-Publisher Hub & Distributed Game Network
 
-> All official games on https://play.ce-net.com are 100% FREE to play, fork, mod, host on any domain, and even monetize/sell on Steam, itch.io, Epic Games Store, GOG, Apple App Store, or Google Play — simply credit and link `ce-net` (https://ce-net.com), `play.ce-net.com`, and `Harmony` (https://music.ce-net.com).
+> Every game on https://play.ce-net.com is free and open source. The ce-net games (Emberwild, The Dungeon, Spacegame, Everbrick, Replicate, Voxel Seas) may also be sold, on Steam, itch.io, Epic, GOG or any app store, if you credit and link `ce-net` (https://ce-net.com), `play.ce-net.com` and `Harmony` (https://music.ce-net.com). Every other game follows its own licence.
 
 ## Instant AI Onboarding (MCP + Agent Skill)
 - **Live Streamable HTTP MCP Endpoint:** `https://play.ce-net.com/play-api/mcp`
@@ -32,4 +32,5 @@
 - `POST /play-api/publish_game` — Publish any open-source HTTPS game live to `play.ce-net.com`.
 - `POST /play-api/download_game_starter_zip` — Download a runnable game starter `.ZIP` (3D Three.js, 2D Canvas, or Rust MP) pre-wired with Harmony audio, `.mcp.json`, `SKILL.md`, and ce-net credits.
 - `POST /play-api/export_publisher_bundle` / `POST /play-api/download_publisher_zip` — Export Steam VDF, itch.io `butler`, Epic BPT, GOG, Tauri/Electron, Mobile PWA & Federated `.cell/` bundles.
+- `POST /play-api/report`: send a problem report, `{"game","text"}`. Drop-in button: `https://play.ce-net.com/play-static/assets/report.js`.
 - `POST /play-api/register_peer` — Federate your own self-hosted `https://` game domain.

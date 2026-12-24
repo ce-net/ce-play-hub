@@ -6,6 +6,7 @@ Live MCP Endpoint (/play-api/mcp), and Rust Safe HTML Validator.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import ipaddress
@@ -27,6 +28,10 @@ ROOT = Path(__file__).resolve().parent
 STATE_DIR = ROOT / "state"
 STATE_FILE = STATE_DIR / "catalog.json"
 SHOTS_DIR = ROOT / "screenshots"
+CATALOG_FILE = ROOT / "games.json"
+REPORTS_FILE = STATE_DIR / "reports.jsonl"
+PUBLIC_DIRS = ("screenshots", "assets", "games")  # the only folders /play-static/ serves
+_RATE: dict[tuple[str, str], list[float]] = {}
 SAFE_HTML_BIN = Path(os.environ.get("SAFE_HTML_BIN", str(Path.home() / "dev" / "harmony" / "web" / "ship" / "bin" / "aether-safe-html")))
 _LOCK = threading.Lock()
 
@@ -82,109 +87,7 @@ def _validate_public_https(raw_url: str) -> tuple[bool, str, str]:
 
 
 def _default_state() -> dict[str, Any]:
-    now = _now_iso()
-    return {
-        "schema": "ce-dot/play-catalog@1",
-        "updated_at": now,
-        "games": [
-            {
-                "id": "emberwild",
-                "title": "Emberwild",
-                "tagline": "Open-Source 3D Dark-Fantasy Voxel World & Rust Authoritative Multiplayer",
-                "category": "3d_game",
-                "featured": True,
-                "author": "Leif Rydenfalk · ce-net",
-                "license": "Free · Open to Sell (AGPL-3.0 + ce-net Attribution)",
-                "price": "FREE",
-                "storefront_policy": "Free to play & build! Anyone can monetize or sell builds/mods on Steam, itch.io, Epic, or anywhere by crediting ce-net, play.ce-net.com & Harmony (music.ce-net.com).",
-                "play_url": "https://play.ce-net.com/emberwild/",
-                "github_url": "https://github.com/Leif-Rydenfalk/emberwild",
-                "audio_engine": "Harmony (MIT standalone dependency — music.ce-net.com)",
-                "publishers": ["web", "steam", "itch", "epic", "gog", "federated"],
-                "screenshots": [
-                    "/play-static/screenshots/emberwild-01-vista.png",
-                    "/play-static/screenshots/emberwild-02-gameplay.png",
-                    "/play-static/screenshots/emberwild-03-world.png",
-                ],
-                "tags": ["voxel", "dark-fantasy", "3d", "rust-multiplayer", "open-world", "moddable", "harmony-audio"],
-                "description": "Explore procedurally generated dark-fantasy voxel realms with real-time Rust authoritative multiplayer, raytraced procedural acoustics powered by Harmony, dynamic weather, building, and full open modding.",
-                "updated_at": now,
-            },
-            {
-                "id": "harmony",
-                "title": "Harmony · Distributed Music Studio & AI DAW",
-                "tagline": "48 kHz WebAudio + Rust/WASM Modular Synth, 174 BPM Dark Sci-Fi DnB, AI Mixing & MCP",
-                "category": "music_audio",
-                "featured": True,
-                "author": "Leif Rydenfalk · ce-net",
-                "license": "Free · Open to Sell (MIT + ce-net Attribution)",
-                "price": "FREE",
-                "storefront_policy": "100% free & open-source! Earn & sell songs, games, plugins & tools anywhere — credit ce-net & music.ce-net.com.",
-                "play_url": "https://music.ce-net.com/",
-                "github_url": "https://github.com/Leif-Rydenfalk/harmony",
-                "audio_engine": "Harmony Core (48 kHz 32f + Rust/WASM)",
-                "publishers": ["web", "federated", "itch"],
-                "screenshots": [
-                    "/play-static/screenshots/harmony-01-marketplace.png",
-                    "/play-static/screenshots/harmony-02-composer-dnb.png",
-                    "/play-static/screenshots/harmony-03-mcp-federation.png",
-                ],
-                "tags": ["daw", "music", "synth", "dnb", "orchestra", "ai-mixing", "mcp", "wasm", "open-source"],
-                "description": "Create songs, design instruments, mix with AI, drag-and-drop vocals, record live mic audio, and connect any AI agent via Streamable HTTP MCP at https://music.ce-net.com/mcp.",
-                "updated_at": now,
-            },
-            {
-                "id": "voxel-seas",
-                "title": "Voxel Seas CE",
-                "tagline": "Open-Source Procedural Voxel Ocean Exploration & Maritime Sandbox",
-                "category": "sandbox_sim",
-                "featured": False,
-                "author": "ce-net Open Entertainment",
-                "license": "AGPL-3.0 + Mod Exception",
-                "play_url": "https://play.ce-net.com/emberwild/",
-                "github_url": "https://github.com/Leif-Rydenfalk/emberwild",
-                "publishers": ["web", "steam", "itch", "federated"],
-                "screenshots": ["/play-static/screenshots/emberwild-03-world.png"],
-                "tags": ["voxel", "ocean", "sandbox", "exploration", "open-source"],
-                "description": "Navigate procedural archipelagos, build ships and harbors, and experiment with open voxel water shaders.",
-                "updated_at": now,
-            },
-            {
-                "id": "spacegame",
-                "title": "SpaceGame · Orbital Frontier",
-                "tagline": "Real-Time Orbital Physics, Procedural Soundscapes & Open-Source Space Sandbox",
-                "category": "3d_game",
-                "featured": False,
-                "author": "ce-net Open Entertainment",
-                "license": "MIT",
-                "play_url": "https://music.ce-net.com/composer.html?load_comp=dark-scifi-dnb",
-                "github_url": "https://github.com/Leif-Rydenfalk/harmony",
-                "publishers": ["web", "steam", "itch", "epic", "federated"],
-                "screenshots": ["/play-static/screenshots/harmony-02-composer-dnb.png"],
-                "tags": ["sci-fi", "space", "physics", "sandbox", "harmony-audio"],
-                "description": "Open-source sci-fi space exploration experiment paired with Harmony's dark sci-fi DnB and procedural synth soundscapes.",
-                "updated_at": now,
-            },
-        ],
-        "peers": [
-            {
-                "id": "play-ce-net-com",
-                "name": "play.ce-net.com (Canonical Open Entertainment Hub)",
-                "origin": "https://play.ce-net.com",
-                "verified": True,
-                "kind": "game_hub",
-                "updated_at": now,
-            },
-            {
-                "id": "music-ce-net-com",
-                "name": "Harmony · music.ce-net.com (Open Music, Synth & AI DAW Hub)",
-                "origin": "https://music.ce-net.com",
-                "verified": True,
-                "kind": "music_hub",
-                "updated_at": now,
-            },
-        ],
-    }
+    return {"schema": "ce-dot/play-catalog@1", "updated_at": _now_iso(), "games": [], "peers": []}
 
 
 def _load_state() -> dict[str, Any]:
@@ -197,6 +100,32 @@ def _load_state() -> dict[str, Any]:
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
     except Exception:
         return _default_state()
+
+
+def _curated() -> list[dict[str, Any]]:
+    """Games kept in git (games.json), changed by pull request."""
+    try:
+        return list(json.loads(CATALOG_FILE.read_text("utf-8"))["games"])
+    except Exception:
+        return []
+
+
+def _all_games(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """games.json first, then games players published on the site. games.json wins on the same id."""
+    cur = _curated()
+    ids = {g["id"] for g in cur}
+    return cur + [g for g in st["games"] if g.get("id") not in ids]
+
+
+def _too_many(kind: str, who: str, limit: int, seconds: int) -> bool:
+    now = time.time()
+    with _LOCK:
+        if len(_RATE) > 5000:
+            _RATE.clear()
+        hits = [t for t in _RATE.get((kind, who), []) if now - t < seconds]
+        full = len(hits) >= limit
+        _RATE[(kind, who)] = hits if full else hits + [now]
+        return full
 
 
 def _save_state(st: dict[str, Any]) -> None:
@@ -213,7 +142,7 @@ def generate_publisher_bundle(game: dict[str, Any], publisher: str, opts: dict[s
     pub = (publisher or "all").lower().strip()
     gid = game.get("id", "my-game")
     title = str(opts.get("title") or game.get("title") or gid)
-    author = str(opts.get("author") or game.get("author") or "Leif Rydenfalk")
+    author = str(opts.get("author") or game.get("author") or "Your Studio")
     tagline = str(opts.get("tagline") or game.get("tagline") or "")
     desc = str(opts.get("description") or game.get("description") or "")
     play_url = str(opts.get("play_url") or game.get("play_url") or f"https://play.ce-net.com/{gid}/")
@@ -228,7 +157,7 @@ def generate_publisher_bundle(game: dict[str, Any], publisher: str, opts: dict[s
     steam_depot_lin = str(int(steam_app_id) + 3) if steam_app_id.isdigit() else "REPLACE_WITH_DEPOT_LINUX"
     steam_branch = str(opts.get("steam_branch") or "default").strip()
     steam_user = str(opts.get("steam_user") or "YOUR_STEAMWORKS_USER").strip()
-    itch_user = str(opts.get("itch_user") or "leif-rydenfalk").strip()
+    itch_user = str(opts.get("itch_user") or "your-name").strip()
     epic_org = str(opts.get("epic_org_id") or "REPLACE_WITH_EPIC_ORG_ID").strip()
     epic_prod = str(opts.get("epic_product_id") or "REPLACE_WITH_EPIC_PRODUCT_ID").strip()
 
@@ -577,8 +506,10 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def end_headers(self):
-        if getattr(self, "path", "").startswith("/play-static/screenshots/"):
-            self.send_header("Cache-Control", "public, max-age=600")
+        if getattr(self, "path", "").startswith(("/screenshots/", "/play-static/screenshots/")) or getattr(self, "path", "").endswith(".woff2"):
+            self.send_header("Cache-Control", "public, max-age=86400")
+        elif getattr(self, "path", "").startswith(("/assets/", "/games/")):
+            self.send_header("Cache-Control", "no-cache")
         else:
             self.send_header("Cache-Control", "no-store, must-revalidate")
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -603,7 +534,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         if parsed.path in ("/play-api/health", "/health"):
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "service": "ce-play-hub", "games": len(st["games"]), "peers": len(st["peers"])})
+            self._send_json({"ok": True, "service": "ce-play-hub", "games": len(_all_games(st)), "peers": len(st["peers"])})
             return
         if parsed.path in ("/llms.txt", "/llms-full.txt"):
             fpath = ROOT / parsed.path.lstrip("/")
@@ -631,30 +562,52 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 st = _load_state()
             self._send_json({
                 "ok": True, "schema": "ce-dot/play-hub@1", "origin": "https://play.ce-net.com",
-                "games_count": len(st["games"]), "publishers_supported": ["steam", "itch", "epic", "gog", "mobile", "web", "federated"],
+                "games_count": len(_all_games(st)), "publishers_supported": ["steam", "itch", "epic", "gog", "mobile", "web", "federated"],
                 "music_hub": "https://music.ce-net.com", "mcp_url": "https://play.ce-net.com/play-api/mcp",
             })
             return
         if parsed.path == "/play-api/list_games":
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "count": len(st["games"]), "games": st["games"], "peers": st["peers"]})
+            self._send_json({"ok": True, "count": len(_all_games(st)), "games": _all_games(st), "peers": st["peers"]})
             return
         if parsed.path.startswith("/play-static/"):
-            rel = parsed.path[len("/play-static/"):].lstrip("/")
-            self.path = "/" + rel
+            rel = urllib.parse.unquote(parsed.path[len("/play-static/"):]).lstrip("/")
+            parts = rel.split("/")
+            target = (ROOT / rel).resolve()
+            ok = parts[0] in PUBLIC_DIRS and not any(p.startswith(".") for p in parts if p) and target.is_relative_to(ROOT / parts[0])
+            if ok and target.is_dir():
+                ok = (target / "index.html").is_file()
+            if not ok or not target.exists():
+                self._send_json({"ok": False, "error": "Not found"}, 404)
+                return
+            if target.is_dir() and not parsed.path.endswith("/"):
+                self.send_response(301)
+                self.send_header("Location", parsed.path + "/" + (f"?{parsed.query}" if parsed.query else ""))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.path = "/" + urllib.parse.quote(rel)
             super().do_GET()
             return
         if parsed.path in ("", "/", "/index.html", "/store", "/store/"):
             self.path = "/index.html"
             super().do_GET()
             return
-        super().do_GET()
+        self._send_json({"ok": False, "error": "Not found"}, 404)
+
+    def do_HEAD(self):
+        self.send_response(200 if self.path.split("?")[0] in ("/", "/store", "/index.html") else 405)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _who(self) -> str:
+        return (self.headers.get("CF-Connecting-IP") or self.client_address[0])[:64]
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(min(length, 2 * 1024 * 1024)) if length > 0 else b"{}"
+        raw = self.rfile.read(min(length, 6 * 1024 * 1024)) if length > 0 else b"{}"
         try:
             payload = json.loads(raw.decode("utf-8")) if raw else {}
         except Exception as exc:
@@ -664,36 +617,92 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/play-api/list_games":
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "count": len(st["games"]), "games": st["games"], "peers": st["peers"]})
+            self._send_json({"ok": True, "count": len(_all_games(st)), "games": _all_games(st), "peers": st["peers"]})
+            return
+
+        if parsed.path == "/play-api/report":
+            text = str(payload.get("text") or "").strip()[:2000]
+            if not text:
+                self._send_json({"ok": False, "error": "Write what went wrong first."}, 400)
+                return
+            if _too_many("report", self._who(), 30, 600):
+                self._send_json({"ok": False, "error": "That is a lot of reports at once. Wait ten minutes and try again."}, 429)
+                return
+            rid = re.sub(r"[^A-Za-z0-9-]", "", str(payload.get("id") or ""))[:64] or hashlib.sha256(f"{time.time_ns()}{text}".encode()).hexdigest()[:12]
+            with _LOCK:
+                seen = REPORTS_FILE.exists() and f'"id": "{rid}"' in REPORTS_FILE.read_text("utf-8")
+            if seen:
+                self._send_json({"ok": True, "id": rid, "dedup": True})
+                return
+            shot, m = "", re.match(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$", str(payload.get("shot") or "")[:3_000_000])
+            if m:
+                try:
+                    blob = base64.b64decode(m[2])
+                    if blob[:3] == b"\xff\xd8\xff" or blob[:4] == b"\x89PNG" or blob[8:12] == b"WEBP":
+                        folder = STATE_DIR / "report-shots"
+                        folder.mkdir(parents=True, exist_ok=True)
+                        (folder / f"{rid}.{m[1]}").write_bytes(blob)
+                        shot = f"report-shots/{rid}.{m[1]}"
+                except ValueError:
+                    pass
+            info = json.dumps(payload.get("info"), default=str)[:4000] if payload.get("info") is not None else None
+            row = {
+                "id": rid, "shot": shot, "at": _now_iso(),
+                "game": _slug(str(payload.get("game") or "unknown")), "text": text, "info": info, "touch": bool(payload.get("touch")),
+                "errors": [str(e)[:300] for e in payload["errors"][:8]] if isinstance(payload.get("errors"), list) else [],
+                **{k: str(payload.get(k) or "")[:300] for k in ("page", "screen", "agent", "version")},
+            }
+            with _LOCK:
+                STATE_DIR.mkdir(parents=True, exist_ok=True)
+                if REPORTS_FILE.exists() and REPORTS_FILE.stat().st_size > 50_000_000:
+                    self._send_json({"ok": False, "error": "Reports are full right now. Try again later."}, 507)
+                    return
+                with REPORTS_FILE.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            self._send_json({"ok": True, "id": row["id"]})
             return
 
         if parsed.path == "/play-api/publish_game":
+            if _too_many("publish", self._who(), 5, 3600):
+                self._send_json({"ok": False, "error": "You have published five games this hour. Try again later."}, 429)
+                return
+            src_ok, _o, src_url = _validate_public_https(str(payload.get("github_url") or ""))
+            if not src_ok:
+                self._send_json({"ok": False, "error": "Add a public https address for the source code. Only open-source games are listed."}, 400)
+                return
             title = str(payload.get("title") or "").strip()[:96]
             if not title:
                 self._send_json({"ok": False, "error": "title is required"}, 400)
                 return
             play_url = str(payload.get("play_url") or "").strip()
-            if play_url:
-                ok_u, _orig, clean_u = _validate_public_https(play_url)
-                if not ok_u:
-                    self._send_json({"ok": False, "error": f"Invalid play_url: {clean_u}"}, 400)
-                    return
-                play_url = clean_u
+            ok_u, _orig, clean_u = _validate_public_https(play_url)
+            if not ok_u:
+                self._send_json({"ok": False, "error": f"The address where people play did not work: {clean_u}"}, 400)
+                return
+            play_url = clean_u
             safe_html, renderer = _sanitize_html(str(payload.get("raw_html") or ""))
             gid = _slug(str(payload.get("id") or title), "game")
+            with _LOCK:
+                taken = any(g.get("id") == gid for g in _all_games(_load_state()))
+            if taken:
+                self._send_json({"ok": False, "error": "A game with that name is already listed. Pick another title, or change the listing with a pull request."}, 409)
+                return
+            shots = [x for x in (str(x)[:240] for x in (payload.get("screenshots") or [])) if x.startswith("https://")][:6]
             doc = {
                 "id": gid,
+                "community": True,
+                "runs_on": [x for x in ("browser", "phone", "windows", "mac", "linux", "android") if x in (payload.get("runs_on") or ["browser"])] or ["browser"],
                 "title": title,
                 "tagline": str(payload.get("tagline") or "Community Open-Source Game")[:160],
                 "category": str(payload.get("category") or "3d_game")[:32],
                 "featured": False,
                 "author": str(payload.get("author") or "community")[:64],
                 "license": str(payload.get("license") or "AGPL-3.0 + Mod Exception")[:64],
-                "play_url": play_url or f"https://play.ce-net.com/?game={gid}",
-                "github_url": str(payload.get("github_url") or "")[:240],
-                "publishers": [str(x)[:20] for x in (payload.get("publishers") or ["web", "steam", "itch", "federated"])][:10],
-                "screenshots": [str(x)[:240] for x in (payload.get("screenshots") or [])][:6],
-                "tags": [str(t)[:24] for t in (payload.get("tags") or ["community", "open-source"])][:10],
+                "play_url": play_url,
+                "github_url": src_url[:240],
+                "publishers": [str(x)[:20] for x in (payload.get("publishers") or ["web"])][:10],
+                "screenshots": shots,
+                "tags": [str(t)[:24] for t in (payload.get("tags") or [])][:10],
                 "description": str(payload.get("description") or "")[:600],
                 "safe_html": safe_html,
                 "html_renderer": renderer,
@@ -701,7 +710,6 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             }
             with _LOCK:
                 st = _load_state()
-                st["games"] = [g for g in st["games"] if g.get("id") != gid]
                 st["games"].insert(0, doc)
                 _save_state(st)
             self._send_json({"ok": True, "id": gid, "game": doc})
@@ -712,7 +720,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             pub = str(payload.get("publisher") or "all")
             with _LOCK:
                 st = _load_state()
-            game = next((g for g in st["games"] if g.get("id") == gid), st["games"][0])
+            game = next((g for g in _all_games(st) if g.get("id") == gid), _all_games(st)[0])
             self._send_json(generate_publisher_bundle(game, pub, payload.get("opts") or payload))
             return
 
@@ -735,7 +743,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             pub = str(payload.get("publisher") or "all")
             with _LOCK:
                 st = _load_state()
-            game = next((g for g in st["games"] if g.get("id") == gid), st["games"][0])
+            game = next((g for g in _all_games(st) if g.get("id") == gid), _all_games(st)[0])
             fname, zbytes = build_publisher_zip_bytes(game, pub, payload.get("opts") or payload)
             self.send_response(200)
             self.send_header("Content-Type", "application/zip")
@@ -787,9 +795,9 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 with _LOCK:
                     st = _load_state()
                 if tn == "list_games":
-                    res = {"ok": True, "count": len(st["games"]), "games": st["games"]}
+                    res = {"ok": True, "count": len(_all_games(st)), "games": _all_games(st)}
                 elif tn == "export_publisher_bundle":
-                    g = next((x for x in st["games"] if x["id"] == ta.get("game_id")), st["games"][0])
+                    g = next((x for x in _all_games(st) if x["id"] == ta.get("game_id")), _all_games(st)[0])
                     res = generate_publisher_bundle(g, str(ta.get("publisher") or "all"), ta)
                 elif tn == "get_starter_guide":
                     res = {
@@ -810,7 +818,21 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         self.send_error(404, "Not found")
 
 
+def print_reports(game: str = "") -> None:
+    """python3 server.py reports [game]: newest last."""
+    if REPORTS_FILE.exists():
+        for line in REPORTS_FILE.read_text("utf-8").splitlines():
+            r = json.loads(line)
+            if not game or r["game"] == game:
+                print(f"{r['at']} {r['game']} [{r['screen']}{' touch' if r['touch'] else ''}] {r['id']}\n  {r['text']}" + (f"\n  picture: state/{r['shot']}" if r.get("shot") else "") + "".join(f"\n  error: {e}" for e in r["errors"]))
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:2] == ["reports"]:
+        print_reports(*sys.argv[2:3])
+        raise SystemExit
     port = int(os.environ.get("PORT", "4195"))
     srv = ThreadingHTTPServer(("127.0.0.1", port), PlayHubHandler)
     print(f"ce-play-hub (play.ce-net.com) listening on http://127.0.0.1:{port}", flush=True)

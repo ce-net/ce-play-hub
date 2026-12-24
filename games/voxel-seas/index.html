@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1a24">
+<title>Voxel Seas</title>
+<style>
+  :root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+  *{-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0b1a24;overflow:hidden;overscroll-behavior:none;font-family:system-ui,sans-serif;color:#f4ecd8}
+  body.touch{-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none}
+  #loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b1a24;z-index:10;
+    padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));text-align:center}
+  #loading h1{font-size:2.4rem;margin:0 0 .5rem;letter-spacing:.08em;color:#e8b64a}
+  #loading small{max-width:30rem;line-height:1.5;font-size:13px}
+  #hud-stats{position:fixed;left:calc(8px + var(--sal));top:calc(8px + var(--sat));font:12px monospace;background:#0008;padding:3px 6px;border-radius:3px;pointer-events:none}
+  #crosshair{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-5px;border:1px solid #fff9;border-radius:50%;pointer-events:none}
+  #intro{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(26px + var(--sab));z-index:6;max-width:min(32rem,86vw);
+    background:rgba(8,20,28,.82);border:1px solid #2d4a58;border-radius:12px;padding:12px 16px;text-align:center;
+    font-size:14px;line-height:1.45;transition:opacity .6s;pointer-events:none}
+  #intro.gone{opacity:0}
+  body.touch #intro{bottom:auto;top:calc(54px + var(--sat));font-size:13.5px;padding:10px 14px}
+
+  /* ---------- touch controls ---------- */
+  .tui{position:fixed;inset:0;pointer-events:none;z-index:4}
+  .tui-stickzone{position:absolute;left:0;bottom:0;width:46%;height:55%;pointer-events:auto;touch-action:none}
+  .tui-base{position:absolute;left:50%;top:50%;width:124px;height:124px;margin:0;transform:translate(-50%,-50%);
+    border:2px solid rgba(244,236,216,.3);border-radius:50%;background:rgba(8,20,28,.26);transition:opacity .2s;opacity:.65}
+  .tui-base.live{opacity:1;border-color:rgba(232,182,74,.75)}
+  .tui-knob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;
+    background:rgba(232,182,74,.72);border:2px solid rgba(255,255,255,.5);transform:translate(-50%,-50%)}
+  .tui-pad{position:absolute;right:calc(14px + var(--sar));bottom:calc(18px + var(--sab));display:flex;gap:10px;pointer-events:auto}
+  .tui-btn{width:64px;height:64px;border-radius:50%;border:2px solid rgba(244,236,216,.35);background:rgba(8,20,28,.55);
+    color:#f4ecd8;font:600 12px/1.1 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    touch-action:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+  .tui-btn span{font-size:17px;line-height:1}
+  .tui-btn.on{background:rgba(232,182,74,.8);color:#0b1a24;border-color:#fff}
+  @media (max-height:460px){
+    .tui-base{width:108px;height:108px}.tui-knob{width:48px;height:48px}
+    .tui-btn{width:58px;height:58px}
+  }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script src="/play-static/assets/report.js" data-game="voxel-seas" data-version="f0481fd" data-corner="top-right"></script></head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud-root"></div>
+<div id="loading"><h1>VOXEL SEAS</h1><p>Loading</p><small id="boot-help">Loading</small></div>
+<script type="module">
+import { startGame } from './src/game.js';
+startGame(document.getElementById('c'), document.getElementById('hud-root')).catch((e) => {
+  (window.__voxelseas = window.__voxelseas || { errors: [] }).errors.push('boot: ' + (e && e.stack || e));
+  document.querySelector('#loading p').textContent = 'Error: ' + e.message;
+});
+</script>
+</body>
+</html>

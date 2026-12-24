@@ -1,22 +1,36 @@
-# ce-play-hub
+# play.ce-net.com
 
-Thin wrapper directory (contents: skills); the substantive code lives in the nested component.
+A marketplace for free, open-source games: play in the browser or on a phone, download, start your own game with AI, get it ready for the stores, and publish it.
 
-Imported wholesale by the bulk preservation sweep of 2026-12-19 (Leif: “look everywhere and create proper git repos for ALL projects around”); contents committed exactly as found, no history before this point.
+## Run it
 
-## Layout
+Python 3.10 or newer, nothing to install:
 
-- `.git`
-- `.gitignore`
-- `__pycache__`
-- `index.html`
-- `llms-full.txt`
-- `llms.txt`
-- `server.py`
-- `skills`
+```sh
+python3 server.py            # http://127.0.0.1:4195, set PORT to change it
+python3 server.py reports    # problem reports players sent, newest last
+```
 
-## For agents
+## What is where
 
-- Existing code here is canonical until deliberately refactored; never assume this import touched behavior.
-- New production capability belongs in a Rust `.cell/` per `ce-fleet/standards/new-code-is-type-safe-rust.md`.
-- Indexed by `ce-search` (repos/docs/cells sources); push convention: private `github.com/ce-net/<name>`.
+- `games.json`: the games. Add yours with a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
+- `screenshots/`: two sizes per picture, `name-1.webp` (1280 wide) and `name-1-s.webp` (640 wide).
+- `games/`: browser games hosted here, copied from their own repositories, with the report button added.
+- `index.html`, `assets/site.css`, `assets/site.js`: the site. No build step.
+- `assets/report.js`: a report button any game can use.
+- `server.py`: the API, the store kit exporter, the starter ZIP and the MCP endpoint.
+- `state/`: made at run time (published games, reports). Never served and never committed.
+
+The server only hands out files from `screenshots/`, `assets/` and `games/`.
+
+## Report button for your game
+
+```html
+<script src="https://play.ce-net.com/play-static/assets/report.js" data-game="your-game-id"></script>
+```
+
+Options are described at the top of the file. A report that cannot be sent stays on the device and is tried again.
+
+## Licence
+
+The site is AGPL-3.0. Every game keeps its own licence, named in `games.json`. Screenshots belong to the projects they show.

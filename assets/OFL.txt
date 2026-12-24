@@ -1,0 +1,3 @@
+Anybody (Copyright The Anybody Project Authors, https://github.com/Etcetera-Type-Co/Anybody) and
+Hanken Grotesk (Copyright The Hanken Grotesk Project Authors, https://github.com/marcologous/hanken-grotesk)
+are used under the SIL Open Font License 1.1: https://openfontlicense.org

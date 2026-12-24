@@ -1,0 +1,847 @@
+{
+ "about": "The catalogue of play.ce-net.com. Add a game with a pull request; see CONTRIBUTING.md.",
+ "games": [
+  {
+   "id": "emberwild",
+   "title": "Emberwild",
+   "tagline": "A dark fantasy world of blocks to explore, dig and build in.",
+   "category": "sandbox",
+   "featured": true,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "AGPL-3.0 with ce-net attribution",
+   "play_url": "https://play.ce-net.com/emberwild/",
+   "github_url": "https://github.com/Leif-Rydenfalk/emberwild",
+   "publishers": [
+    "web",
+    "steam",
+    "itch",
+    "epic",
+    "gog",
+    "federated"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": true,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/emberwild-1.webp",
+    "/play-static/screenshots/emberwild-2.webp",
+    "/play-static/screenshots/emberwild-3.webp",
+    "/play-static/screenshots/emberwild-4.webp",
+    "/play-static/screenshots/emberwild-5.webp"
+   ],
+   "tags": [
+    "voxel",
+    "survival"
+   ],
+   "description": "Mine, build and fight through a voxel world with its own weather, creatures and ruins. Play alone or in a shared world.",
+   "price": "FREE",
+   "cover": 2
+  },
+  {
+   "id": "the-dungeon",
+   "title": "The Dungeon",
+   "tagline": "A drowned dungeon of white tile and cold water, with no map.",
+   "category": "action",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "AGPL-3.0",
+   "play_url": "https://play.ce-net.com/play-api/dungeon/",
+   "github_url": "https://github.com/Leif-Rydenfalk/the-dungeon",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": true,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/the-dungeon-1.webp",
+    "/play-static/screenshots/the-dungeon-2.webp",
+    "/play-static/screenshots/the-dungeon-3.webp",
+    "/play-static/screenshots/the-dungeon-4.webp"
+   ],
+   "tags": [
+    "shooter",
+    "co-op"
+   ],
+   "description": "Ride the water slides down through halls that change behind your back. One person starts a game and the others join with six digits, on any screen.",
+   "price": "FREE"
+  },
+  {
+   "id": "veloren",
+   "title": "Veloren",
+   "tagline": "An open world of blocks, caves, towns and boss fights.",
+   "category": "adventure",
+   "featured": false,
+   "author": "The Veloren team",
+   "license": "GPL-3.0",
+   "play_url": "https://veloren.net/download/",
+   "github_url": "https://gitlab.com/veloren/veloren",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/veloren-1.webp",
+    "/play-static/screenshots/veloren-2.webp",
+    "/play-static/screenshots/veloren-3.webp"
+   ],
+   "tags": [],
+   "description": "A multiplayer role-playing game inspired by Cube World and Zelda: Breath of the Wild. Climb, glide, craft and explore with friends.",
+   "price": "FREE"
+  },
+  {
+   "id": "mindustry",
+   "title": "Mindustry",
+   "tagline": "Build conveyor lines that feed the guns that hold the wave.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Anuken",
+   "license": "GPL-3.0",
+   "play_url": "https://mindustrygame.github.io/",
+   "github_url": "https://github.com/Anuken/Mindustry",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/mindustry-1.webp",
+    "/play-static/screenshots/mindustry-2.webp",
+    "/play-static/screenshots/mindustry-3.webp"
+   ],
+   "tags": [],
+   "description": "Factory building and tower defence in one. Mine, smelt, design schematics and take over a planet, alone or together.",
+   "price": "FREE"
+  },
+  {
+   "id": "zeroad",
+   "title": "0 A.D.",
+   "tagline": "Raise an ancient city, then march on someone else’s.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Wildfire Games",
+   "license": "GPL-2.0, art CC BY-SA",
+   "play_url": "https://play0ad.com/download/",
+   "github_url": "https://gitea.wildfiregames.com/0ad/0ad",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/zeroad-1.webp",
+    "/play-static/screenshots/zeroad-2.webp",
+    "/play-static/screenshots/zeroad-3.webp"
+   ],
+   "tags": [],
+   "description": "A real-time strategy game of ancient warfare, with historically researched civilisations and online matches.",
+   "price": "FREE"
+  },
+  {
+   "id": "openfront",
+   "title": "OpenFront",
+   "tagline": "Claim land on a world map before your neighbours do.",
+   "category": "strategy",
+   "featured": false,
+   "author": "OpenFront and contributors",
+   "license": "AGPL-3.0",
+   "play_url": "https://openfront.io/",
+   "github_url": "https://github.com/openfrontio/OpenFrontIO",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/openfront-1.webp"
+   ],
+   "tags": [],
+   "description": "A quick online strategy game. Expand, make alliances and break them. Matches fill in seconds.",
+   "price": "FREE"
+  },
+  {
+   "id": "supertuxkart",
+   "title": "SuperTuxKart",
+   "tagline": "Kart racing with power-ups, short cuts and a penguin.",
+   "category": "racing",
+   "featured": false,
+   "author": "SuperTuxKart team",
+   "license": "GPL-3.0",
+   "play_url": "https://supertuxkart.net/Download",
+   "github_url": "https://github.com/supertuxkart/stk-code",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/supertuxkart-1.webp",
+    "/play-static/screenshots/supertuxkart-2.webp",
+    "/play-static/screenshots/supertuxkart-3.webp"
+   ],
+   "tags": [],
+   "description": "Race through jungles, mines and space stations, on one screen or online.",
+   "price": "FREE"
+  },
+  {
+   "id": "lichess",
+   "title": "Lichess",
+   "tagline": "Chess with anyone, at any speed, without an advert in sight.",
+   "category": "puzzle",
+   "featured": false,
+   "author": "Lichess.org",
+   "license": "AGPL-3.0",
+   "play_url": "https://lichess.org/",
+   "github_url": "https://github.com/lichess-org/lila",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/lichess-1.webp"
+   ],
+   "tags": [],
+   "description": "Play people or the computer, solve puzzles and study openings. Run by a charity.",
+   "price": "FREE"
+  },
+  {
+   "id": "hexgl",
+   "title": "HexGL",
+   "tagline": "Fast hovercraft racing in the browser.",
+   "category": "racing",
+   "featured": false,
+   "author": "Thibaut Despoulain",
+   "license": "MIT",
+   "play_url": "https://hexgl.bkcore.com/play/",
+   "github_url": "https://github.com/BKcore/HexGL",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/hexgl-1.webp"
+   ],
+   "tags": [],
+   "description": "One track, a clock and very little margin for error.",
+   "price": "FREE"
+  },
+  {
+   "id": "hedgewars",
+   "title": "Hedgewars",
+   "tagline": "Hedgehogs with bazookas take turns.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Hedgewars team",
+   "license": "GPL-2.0",
+   "play_url": "https://hedgewars.org/download.html",
+   "github_url": "https://github.com/hedgewars/hw",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/hedgewars-1.webp",
+    "/play-static/screenshots/hedgewars-2.webp",
+    "/play-static/screenshots/hedgewars-3.webp"
+   ],
+   "tags": [],
+   "description": "Turn-based artillery on landscapes that fall apart as you play. Best with friends on one computer.",
+   "price": "FREE"
+  },
+  {
+   "id": "wesnoth",
+   "title": "Battle for Wesnoth",
+   "tagline": "Fantasy armies on a hex map, one turn at a time.",
+   "category": "strategy",
+   "featured": false,
+   "author": "The Wesnoth project",
+   "license": "GPL-2.0",
+   "play_url": "https://www.wesnoth.org/#download",
+   "github_url": "https://github.com/wesnoth/wesnoth",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/wesnoth-1.webp",
+    "/play-static/screenshots/wesnoth-2.webp"
+   ],
+   "tags": [],
+   "description": "Seventeen campaigns, online battles and a huge library of maps made by players.",
+   "price": "FREE"
+  },
+  {
+   "id": "openttd",
+   "title": "OpenTTD",
+   "tagline": "Connect a country with trains, lorries, ships and planes.",
+   "category": "simulation",
+   "featured": false,
+   "author": "OpenTTD team",
+   "license": "GPL-2.0",
+   "play_url": "https://www.openttd.org/downloads/openttd-releases/latest",
+   "github_url": "https://github.com/OpenTTD/OpenTTD",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/openttd-1.webp",
+    "/play-static/screenshots/openttd-2.webp",
+    "/play-static/screenshots/openttd-3.webp"
+   ],
+   "tags": [],
+   "description": "Start with one bus and end with a rail network. Based on Transport Tycoon Deluxe.",
+   "price": "FREE"
+  },
+  {
+   "id": "unciv",
+   "title": "Unciv",
+   "tagline": "Take a people from the stone age to the stars.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Yair Morgenstern",
+   "license": "MPL-2.0",
+   "play_url": "https://github.com/yairm210/Unciv/releases",
+   "github_url": "https://github.com/yairm210/Unciv",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/unciv-1.webp"
+   ],
+   "tags": [],
+   "description": "A light remake of Civilization V that runs on almost anything, including an old phone.",
+   "price": "FREE"
+  },
+  {
+   "id": "xonotic",
+   "title": "Xonotic",
+   "tagline": "Arena shooting at full speed.",
+   "category": "action",
+   "featured": false,
+   "author": "Team Xonotic",
+   "license": "GPL-3.0",
+   "play_url": "https://xonotic.org/download/",
+   "github_url": "https://gitlab.com/xonotic/xonotic",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/xonotic-1.webp",
+    "/play-static/screenshots/xonotic-2.webp"
+   ],
+   "tags": [],
+   "description": "Quick movement, strange weapons and many game modes. Sixteen players on a server is normal.",
+   "price": "FREE"
+  },
+  {
+   "id": "redeclipse",
+   "title": "Red Eclipse",
+   "tagline": "An arena shooter where you run on the walls.",
+   "category": "action",
+   "featured": false,
+   "author": "Red Eclipse team",
+   "license": "Zlib, art CC BY-SA",
+   "play_url": "https://redeclipse.net/download",
+   "github_url": "https://github.com/redeclipse/base",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/redeclipse-1.webp",
+    "/play-static/screenshots/redeclipse-2.webp"
+   ],
+   "tags": [],
+   "description": "Parkour, bright weapons and a built-in map editor.",
+   "price": "FREE"
+  },
+  {
+   "id": "supertux",
+   "title": "SuperTux",
+   "tagline": "Run, jump and slide across the ice as a penguin.",
+   "category": "platformer",
+   "featured": false,
+   "author": "SuperTux team",
+   "license": "GPL-3.0",
+   "play_url": "https://www.supertux.org/download.html",
+   "github_url": "https://github.com/SuperTux/supertux",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/supertux-1.webp",
+    "/play-static/screenshots/supertux-2.webp",
+    "/play-static/screenshots/supertux-3.webp"
+   ],
+   "tags": [],
+   "description": "A side-scrolling classic with two worlds, bonus islands and a level editor.",
+   "price": "FREE"
+  },
+  {
+   "id": "ddnet",
+   "title": "DDNet",
+   "tagline": "Hook, swing and drag your friends through the map.",
+   "category": "platformer",
+   "featured": false,
+   "author": "DDNet team",
+   "license": "Zlib",
+   "play_url": "https://ddnet.org/downloads/",
+   "github_url": "https://github.com/ddnet/ddnet",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/ddnet-1.webp",
+    "/play-static/screenshots/ddnet-2.webp",
+    "/play-static/screenshots/ddnet-3.webp"
+   ],
+   "tags": [],
+   "description": "A cooperative platformer. You only finish if you help each other.",
+   "price": "FREE"
+  },
+  {
+   "id": "luanti",
+   "title": "Luanti",
+   "tagline": "A block world platform with thousands of games and mods.",
+   "category": "sandbox",
+   "featured": false,
+   "author": "Luanti team",
+   "license": "LGPL-2.1, art CC BY-SA",
+   "play_url": "https://www.luanti.org/downloads/",
+   "github_url": "https://github.com/luanti-org/luanti",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/luanti-1.webp",
+    "/play-static/screenshots/luanti-2.webp"
+   ],
+   "tags": [],
+   "description": "Formerly Minetest. Pick a game made by the community or write your own.",
+   "price": "FREE"
+  },
+  {
+   "id": "shattered-pixel-dungeon",
+   "title": "Shattered Pixel Dungeon",
+   "tagline": "A dungeon that is different every time you die.",
+   "category": "adventure",
+   "featured": false,
+   "author": "Evan Debenham",
+   "license": "GPL-3.0",
+   "play_url": "https://github.com/00-Evan/shattered-pixel-dungeon/releases",
+   "github_url": "https://github.com/00-Evan/shattered-pixel-dungeon",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/shattered-pixel-dungeon-1.webp",
+    "/play-static/screenshots/shattered-pixel-dungeon-2.webp"
+   ],
+   "tags": [],
+   "description": "A roguelike that is easy to start and hard to finish. Made for phones, good on computers.",
+   "price": "FREE"
+  },
+  {
+   "id": "openra",
+   "title": "OpenRA",
+   "tagline": "Red Alert and Command & Conquer, rebuilt for today.",
+   "category": "strategy",
+   "featured": false,
+   "author": "OpenRA team",
+   "license": "GPL-3.0",
+   "play_url": "https://www.openra.net/download/",
+   "github_url": "https://github.com/OpenRA/OpenRA",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/openra-1.webp",
+    "/play-static/screenshots/openra-2.webp",
+    "/play-static/screenshots/openra-3.webp"
+   ],
+   "tags": [],
+   "description": "Classic real-time strategy with modern controls and online play.",
+   "price": "FREE"
+  },
+  {
+   "id": "widelands",
+   "title": "Widelands",
+   "tagline": "Lay roads, and watch a settlement come alive on them.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Widelands team",
+   "license": "GPL-2.0",
+   "play_url": "https://www.widelands.org/wiki/Download/",
+   "github_url": "https://github.com/widelands/widelands",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/widelands-1.webp",
+    "/play-static/screenshots/widelands-2.webp"
+   ],
+   "tags": [],
+   "description": "A slow, detailed settlement game inspired by Settlers II.",
+   "price": "FREE"
+  },
+  {
+   "id": "speed-dreams",
+   "title": "Speed Dreams",
+   "tagline": "A serious motorsport simulator.",
+   "category": "racing",
+   "featured": false,
+   "author": "Speed Dreams team",
+   "license": "GPL-2.0",
+   "play_url": "https://www.speed-dreams.net/",
+   "github_url": "https://forge.a-lec.org/speed-dreams/speed-dreams-code",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "linux"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/speed-dreams-1.webp",
+    "/play-static/screenshots/speed-dreams-2.webp"
+   ],
+   "tags": [],
+   "description": "Real driving physics, many car classes and weather.",
+   "price": "FREE"
+  },
+  {
+   "id": "pioneer",
+   "title": "Pioneer",
+   "tagline": "Fly a small ship through a very large galaxy.",
+   "category": "adventure",
+   "featured": false,
+   "author": "Pioneer developers",
+   "license": "GPL-3.0",
+   "play_url": "https://pioneerspacesim.net/page/download/",
+   "github_url": "https://github.com/pioneerspacesim/pioneer",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "linux"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/pioneer-1.webp",
+    "/play-static/screenshots/pioneer-2.webp"
+   ],
+   "tags": [],
+   "description": "Trade, take jobs and land on planets, with real orbital motion.",
+   "price": "FREE"
+  },
+  {
+   "id": "warzone2100",
+   "title": "Warzone 2100",
+   "tagline": "Design your own tanks and rebuild a ruined world.",
+   "category": "strategy",
+   "featured": false,
+   "author": "Warzone 2100 Project",
+   "license": "GPL-2.0",
+   "play_url": "https://wz2100.net/#download",
+   "github_url": "https://github.com/Warzone2100/warzone2100",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/warzone2100-1.webp"
+   ],
+   "tags": [],
+   "description": "A 3D real-time strategy game with hundreds of technologies.",
+   "price": "FREE"
+  },
+  {
+   "id": "openrct2",
+   "title": "OpenRCT2",
+   "tagline": "RollerCoaster Tycoon 2 with friends, fixes and faster rides.",
+   "category": "simulation",
+   "featured": false,
+   "author": "OpenRCT2 team",
+   "license": "GPL-3.0",
+   "play_url": "https://openrct2.io/download",
+   "github_url": "https://github.com/OpenRCT2/OpenRCT2",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "You need the files from the original RollerCoaster Tycoon 2.",
+   "screenshots": [
+    "/play-static/screenshots/openrct2-1.webp"
+   ],
+   "tags": [],
+   "description": "Build a park together online.",
+   "price": "FREE"
+  },
+  {
+   "id": "cataclysm-dda",
+   "title": "Cataclysm: Dark Days Ahead",
+   "tagline": "Survive after the end of the world, in enormous detail.",
+   "category": "survival",
+   "featured": false,
+   "author": "CleverRaven and contributors",
+   "license": "CC BY-SA 3.0",
+   "play_url": "https://cataclysmdda.org/",
+   "github_url": "https://github.com/CleverRaven/Cataclysm-DDA",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux",
+    "android"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/cataclysm-dda-1.webp"
+   ],
+   "tags": [],
+   "description": "A turn-based survival game where almost everything can be crafted, driven or eaten.",
+   "price": "FREE"
+  },
+  {
+   "id": "armagetron",
+   "title": "Armagetron Advanced",
+   "tagline": "Light cycles, walls and nerve.",
+   "category": "action",
+   "featured": false,
+   "author": "Armagetron Advanced team",
+   "license": "GPL-2.0",
+   "play_url": "https://www.armagetronad.org/downloads.php",
+   "github_url": "https://gitlab.com/armagetronad/armagetronad",
+   "publishers": [],
+   "runs_on": [
+    "windows",
+    "mac",
+    "linux"
+   ],
+   "friends": true,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/armagetron-1.webp",
+    "/play-static/screenshots/armagetron-2.webp"
+   ],
+   "tags": [],
+   "description": "Leave a wall behind you and make the others crash into it.",
+   "price": "FREE"
+  },
+  {
+   "id": "2048",
+   "title": "2048",
+   "tagline": "Slide the tiles, join the numbers.",
+   "category": "puzzle",
+   "featured": false,
+   "author": "Gabriele Cirulli",
+   "license": "MIT",
+   "play_url": "https://play2048.co/",
+   "github_url": "https://github.com/gabrielecirulli/2048",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/2048-1.webp"
+   ],
+   "tags": [],
+   "description": "The original. Takes a minute to learn and an evening to stop.",
+   "price": "FREE"
+  },
+  {
+   "id": "a-dark-room",
+   "title": "A Dark Room",
+   "tagline": "The fire is dead. The room is freezing.",
+   "category": "adventure",
+   "featured": false,
+   "author": "Doublespeak Games",
+   "license": "MPL-2.0",
+   "play_url": "https://adarkroom.doublespeakgames.com/",
+   "github_url": "https://github.com/doublespeakgames/adarkroom",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser",
+    "phone"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/a-dark-room-1.webp"
+   ],
+   "tags": [],
+   "description": "A story told in text that turns into something much bigger. Say no more.",
+   "price": "FREE"
+  },
+  {
+   "id": "harmony",
+   "title": "Harmony",
+   "tagline": "Write, mix and share music in the browser.",
+   "category": "music",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "MIT",
+   "play_url": "https://music.ce-net.com/",
+   "github_url": "https://github.com/Leif-Rydenfalk/harmony",
+   "publishers": [
+    "web",
+    "itch",
+    "federated"
+   ],
+   "runs_on": [
+    "browser"
+   ],
+   "friends": false,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/harmony-1.webp",
+    "/play-static/screenshots/harmony-2.webp"
+   ],
+   "tags": [
+    "music",
+    "synth"
+   ],
+   "description": "A music studio with synths, an orchestra, live recording and AI mixing. The games here use it for their sound.",
+   "price": "FREE"
+  }
+ ]
+}
