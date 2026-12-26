@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const url = (u) => { u = String(u || ''); return /^(https:\/\/|\/(?!\/))/.test(u) ? esc(u) : '#'; };
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const small = (s) => /^\/play-static\/screenshots\/.*\d\.webp$/.test(s) ? s.replace('.webp', '-s.webp') : s;
-const KINDS = { all: 'All', adventure: 'Adventure', action: 'Action', strategy: 'Strategy', racing: 'Racing', sandbox: 'Sandbox and sim', puzzle: 'Puzzle', music: 'Music and audio' };
+const KINDS = { all: 'All', apps: 'Apps', adventure: 'Adventure', action: 'Action', strategy: 'Strategy', racing: 'Racing', sandbox: 'Sandbox and sim', puzzle: 'Puzzle', music: 'Music and audio' };
 const OLD = { '3d_game': 'adventure', sandbox_sim: 'sandbox', simulation: 'sandbox', survival: 'adventure', platformer: 'action', music_audio: 'music' };
 const RUNS = { browser: 'Browser', phone: 'Phone', windows: 'Windows', mac: 'Mac', linux: 'Linux', android: 'Android' };
 const STORES = { steam: 'Steam', itch: 'itch.io', epic: 'Epic Games', gog: 'GOG', web: 'Web', federated: 'Federated .cell/' };
@@ -16,7 +16,9 @@ const kind = (g) => OLD[g.category] || g.category;
 const runs = (g) => g.runs_on || ['browser'];
 const web = (g) => runs(g).includes('browser');
 const where = (g) => runs(g).map((r, i) => i && r === 'phone' ? 'phone' : RUNS[r] || r).join(', ').replace(/, ([^,]*)$/, ' and $1');
-const go = (g) => `<a class="btn go" href="${url(String(g.play_url).replace('https://play.ce-net.com/play-static/', '/play-static/'))}"${web(g) ? '' : ' target="_blank" rel="noopener"'} aria-label="${web(g) ? 'Play' : 'Download'} ${esc(g.title)}">${web(g) ? 'Play' : 'Download'}</a>`;
+const action = (g) => !web(g) ? 'Download' : g.type === 'app' ? 'Open' : 'Play';
+const inKind = (g, k) => k === 'apps' ? g.type === 'app' : k === 'all' || kind(g) === k;
+const go = (g) => `<a class="btn go" href="${url(String(g.play_url).replace('https://play.ce-net.com/play-static/', '/play-static/'))}"${web(g) ? '' : ' target="_blank" rel="noopener"'} aria-label="${action(g)} ${esc(g.title)}">${action(g)}</a>`;
 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
 async function copy(text, what) { try { await navigator.clipboard.writeText(text); toast(`Copied ${what}`); } catch { toast('Your browser blocked copying. Select the text instead.'); } }
@@ -24,11 +26,11 @@ async function save(res, name) { const a = document.createElement('a'); a.href =
 
 /* games */
 function matches() {
-  const q = f.q.trim().toLowerCase();
-  return games.filter((g) => (f.kind === 'all' || kind(g) === f.kind)
+  const words = f.q.toLowerCase().split(/[\s_-]+/).filter(Boolean);
+  return games.filter((g) => inKind(g, f.kind)
     && (f.on === 'all' || (f.on.startsWith('store:') ? (g.publishers || []).includes(f.on.slice(6)) : f.on === 'friends' ? g.friends : runs(g).includes(f.on)))
     && (!f.tag || (g.tags || []).includes(f.tag))
-    && (!q || `${g.title} ${g.tagline} ${g.description} ${g.author} ${(g.tags || []).join(' ')} ${KINDS[kind(g)]}`.toLowerCase().includes(q)))
+    && words.every((word) => `${g.id} ${g.type === 'app' ? 'apps' : 'games'} ${g.title} ${g.tagline} ${g.description} ${g.author} ${(g.tags || []).join(' ')} ${KINDS[kind(g)]}`.toLowerCase().includes(word)))
     .map((g, i) => [g, i]).sort(([a, i], [b, j]) => f.sort === 'az' ? a.title.localeCompare(b.title)
       : f.sort === 'newest' ? String(b.updated_at || '').localeCompare(String(a.updated_at || '')) || i - j
       : onPhone ? runs(b).includes('phone') - runs(a).includes('phone') || i - j : i - j).map(([g]) => g);
@@ -51,7 +53,7 @@ function market() {
   const g = games.find((x) => x.featured) || games[0];
   if (!g) { $('#root').innerHTML = '<div class="page"><h1>The game list did not load</h1><p class="intro">Check your connection, then try again.</p><button class="btn go" onclick="location.reload()">Try again</button></div>'; return; }
   const shots = (g.screenshots || []).slice(0, 5);
-  const kinds = Object.keys(KINDS).filter((k) => k === 'all' || games.some((x) => kind(x) === k));
+  const kinds = Object.keys(KINDS).filter((k) => k === 'all' || games.some((x) => inKind(x, k)));
   const opt = (v, t) => `<option value="${v}"${f.on === v ? ' selected' : ''}>${t}</option>`;
   $('#root').innerHTML = `
   <section class="lead"><img id="leadPic" src="${url(shots[0])}" alt="${esc(g.title)}, taken in the game" fetchpriority="high">
@@ -60,14 +62,14 @@ function market() {
       <button class="btn" data-kit="${esc(g.id)}">Export for stores</button><a class="btn" href="https://music.ce-net.com/">Open Harmony Music</a></div></div>
       <div class="thumbs">${shots.map((s, i) => `<button data-shot="${url(s)}" aria-pressed="${!i}" aria-label="Picture ${i + 1}"><img src="${url(small(s))}" alt=""></button>`).join('')}</div></div></section>
   <div class="terms"><p><b>Every game here is free and open source.</b> You can also change ${esc(g.title)} and the other ce-net games and sell what you make on Steam, itch.io, Epic or anywhere else, if you credit ce-net, play.ce-net.com and music.ce-net.com. All other games follow their own licence.</p><p>${esc(g.title)}: ${esc(g.license)}<br>Audio: Harmony, MIT</p></div>
-  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Games Marketplace</h2>
-      <input type="search" id="q" placeholder="Search games and creators" aria-label="Search games and creators" value="${esc(f.q)}">
-      <select id="on" aria-label="Where it plays">${opt('all', 'Plays anywhere')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Playing together">${opt('friends', 'Together with friends')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
+  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Games and apps</h2>
+      <input type="search" id="q" placeholder="Search games, apps and creators" aria-label="Search games, apps and creators" value="${esc(f.q)}">
+      <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Playing together">${opt('friends', 'Together with friends')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
       <select id="sort" aria-label="Order">${[['featured', 'Featured first'], ['newest', 'Newest first'], ['az', 'A to Z']].map(([k, v]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="kinds" role="group" aria-label="Kind of game">${kinds.map((k) => `<button data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
+      <div class="kinds" role="group" aria-label="Category">${kinds.map((k) => `<button data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
       <div><span class="count" id="count" role="status"></span> <button class="link" id="tag" hidden style="padding:0 0 0 12px"></button></div></div>
     <div id="games" class="games"></div>
-    <div class="empty" id="none" hidden><p>No game matches that. Try fewer filters, or add the one you were looking for.</p><div class="btns"><button class="btn go" id="clear">Show all games</button><button class="btn" data-view="publish">Publish a game</button></div></div></section>
+    <div class="empty" id="none" hidden><p>No matches. Try fewer filters, or add the one you were looking for.</p><div class="btns"><button class="btn go" id="clear">Show everything</button><button class="btn" data-view="publish">Publish a game</button></div></div></section>
   ${songs.length ? `<section class="songs"><div class="songs-top"><h2>Songs from Harmony</h2><a class="btn" href="https://music.ce-net.com/marketplace.html">All music</a></div><div class="song-list">${songs.map((s) => `
     <div class="song"><div><h3>${esc(String(s.name).replace(/^\P{L}+/u, ''))}</h3><p>${esc(s.author || 'community')}, ${esc(s.license || 'MIT')}${s.bpm ? `, ${esc(s.bpm)} BPM` : ''}. <a href="https://music.ce-net.com/marketplace.html?item=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Details</a></p></div>
     <a class="btn" target="_blank" rel="noopener" href="https://music.ce-net.com/${esc((s.launch_url || 'marketplace.html').replace(/^\//, ''))}">Listen</a></div>`).join('')}</div></section>` : ''}`;
@@ -100,7 +102,7 @@ function build() {
   $('#root').innerHTML = `<div class="page"><h1>Build With AI &amp; Skills</h1><p class="intro">Download a small game that already runs, then ask Claude, Cursor, Codex or Antigravity to turn it into yours.</p>
   <section class="part"><h2>Start from a working game</h2><p>The ZIP has the game, Harmony audio and the files your AI reads: <code>SKILL.md</code>, <code>.mcp.json</code>, <code>llms.txt</code> and <code>ce-game.json</code>. It is free to use and sell with a "Powered by ce-net" credit.</p>
     <form id="starter"><div class="fields"><label><span>Name of your game</span><input name="name" value="Starlight Frontier" required maxlength="60"></label>
-      <label><span>Kind of game</span><select name="template"><option value="3d_three">3D world with Harmony sound</option><option value="2d_arcade">2D arcade with Harmony sound</option><option value="rust_mp">Multiplayer with a Rust server</option></select></label>
+      <label><span>Category</span><select name="template"><option value="3d_three">3D world with Harmony sound</option><option value="2d_arcade">2D arcade with Harmony sound</option><option value="rust_mp">Multiplayer with a Rust server</option></select></label>
       <label><span>Your name</span><input name="author" placeholder="community" maxlength="60"></label></div>
       <div class="btns"><button class="btn go">Download starter game</button><a class="btn" href="https://github.com/Leif-Rydenfalk/emberwild" target="_blank" rel="noopener">Fork Emberwild</a><a class="btn" href="https://github.com/Leif-Rydenfalk/harmony" target="_blank" rel="noopener">Fork Harmony</a></div><p class="say" role="status"></p></form></section>
   <section class="part split"><div><h2>Install the skills</h2><p>One command teaches Claude Code, Codex, Cursor or Antigravity how to build games and music here.</p><pre>${esc(SKILL)}</pre>
@@ -179,7 +181,7 @@ function publish() {
     <label><span>Title</span><input name="title" required maxlength="96" placeholder="Nebula Drifter"></label><label><span>One line about it</span><input name="tagline" required maxlength="160" placeholder="Drift through a collapsing nebula"></label>
     <label><span>Where people play or download it</span><input name="play_url" required type="url" pattern="https://.*" placeholder="https://game.yourdomain.com/"></label><label><span>Source code</span><input name="github_url" required type="url" pattern="https://.*" placeholder="https://github.com/you/your-game"></label>
     <label><span>Made by</span><input name="author" placeholder="Your name or studio" maxlength="64"></label><label><span>Licence</span><input name="license" required value="AGPL-3.0" maxlength="64"></label>
-    <label><span>Kind of game</span><select name="category">${Object.entries(KINDS).slice(1).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label><span>Plays on</span><select name="runs"><option value="browser phone">Browser and phone</option><option value="browser">Browser on a computer</option><option value="windows mac linux">Windows, Mac and Linux</option><option value="android">Android</option></select></label>
+    <label><span>Category</span><select name="category">${Object.entries(KINDS).slice(1).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label><span>Plays on</span><select name="runs"><option value="browser phone">Browser and phone</option><option value="browser">Browser on a computer</option><option value="windows mac linux">Windows, Mac and Linux</option><option value="android">Android</option></select></label>
     <label class="all"><span>Screenshot address <small>optional</small></span><input name="shot" type="url" pattern="https://.*" placeholder="https://yourdomain.com/screenshot.png"></label>
     <label class="all"><span>Description</span><textarea name="description" rows="4" maxlength="600"></textarea></label></div>
     <button class="btn go">Publish game</button><p class="say" role="status"></p></form></section>

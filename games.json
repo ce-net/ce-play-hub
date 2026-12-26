@@ -936,7 +936,8 @@
     "synth"
    ],
    "description": "A music studio with synths, an orchestra, live recording and AI mixing. The games here use it for their sound.",
-   "price": "FREE"
+   "price": "FREE",
+   "type": "app"
   },
   {
    "id": "voxel-seas",
@@ -966,6 +967,38 @@
     "unfinished"
    ],
    "description": "Not a full game yet. The sea and the boat are there, and islands and sailing are waiting for someone to build them.",
+   "price": "FREE"
+  },
+  {
+   "id": "vitruvian",
+   "title": "Vitruvian",
+   "type": "app",
+   "tagline": "Design a tower, then explore its rooms and staircases.",
+   "category": "simulation",
+   "featured": false,
+   "author": "Leif Rydenfalk",
+   "license": "Apache-2.0",
+   "play_url": "https://leif-rydenfalk.github.io/vitruvian/",
+   "github_url": "https://github.com/Leif-Rydenfalk/vitruvian",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser"
+   ],
+   "friends": false,
+   "kit": false,
+   "note": "The browser viewer opens on the project’s GitHub Pages site.",
+   "screenshots": [
+    "/play-static/screenshots/vitruvian-1.webp"
+   ],
+   "tags": [
+    "architecture",
+    "building",
+    "design",
+    "procedural"
+   ],
+   "description": "Generate buildings from a set of architectural rules. Change the seed to compare different layouts and see how the rooms, structure and facade fit together.",
    "price": "FREE"
   }
  ]
