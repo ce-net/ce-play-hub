@@ -73,14 +73,14 @@ let directory;
 function browse(rows) {
   const panel = $('#directory');
   if (!panel) return;
-  const curated = games.filter(g => g.type !== 'app' && g.github_url).map(g =>
+  const curated = (snapshot?.catalog || games).filter(g => !g.community && g.type !== 'app' && g.github_url).map(g =>
     [g.title, 'Curated', g.license || 'See project', g.github_url,
       runs(g).map(k => ({browser:'Web',mac:'macOS'}[k] || RUNS[k] || k)).join(', '), KINDS[kind(g)] || '', '', '', g.id]);
   rows = rows.concat(curated);
   const count = rows.length.toLocaleString('en-US');
   const select = (name, values) => `<select aria-label="${name}"><option value="">All ${name}</option>${values.map(v => `<option>${esc(v)}</option>`).join('')}</select>`;
   panel.innerHTML = `<div class="find-top"><h2>Game market <span>${count}</span></h2>
-    <a href="#shelf" id="skip-market">Jump to curated picks ↓</a></div>
+    <a href="#shelf" id="skip-market">Jump to games and apps ↓</a></div>
     <p>Explore open-source projects. Some are unfinished or need original game files. Check each project’s code and asset licences before use.</p>
     <div class="filters"><input type="search" aria-label="Search projects" placeholder="Search by game, genre or licence">
     ${select('platforms', ['Windows','Linux','macOS','Android','iOS','Web'])}
@@ -110,7 +110,7 @@ function browse(rows) {
     const link = (href, label) => `<a href="${url(href)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
     $('.projects', panel).innerHTML = found.slice(start, start + size).map(([title, catalog, lic, href, platforms, genre, status, install, id]) =>
       `<article><div><small>${esc(catalog)} · ${esc(lic)}</small><h3>${esc(title)}</h3>
-      <p>${esc([genre, platforms, status].filter(Boolean).join(' · '))}</p></div>
+      <p>${esc([genre, platforms === 'None' ? '' : platforms, status].filter(Boolean).join(' · '))}</p></div>
       <div>${link(href, catalog === 'Flathub' ? 'Get on Flathub' : 'Source')}${id ? `<button class="link" data-open="${esc(id)}">Details</button>` : ''}${install ? link(install, 'Install') : ''}</div></article>`).join('');
     $('.pages span', panel).textContent = found.length ? `${start + 1}–${Math.min(start + size, found.length)} of ${found.length.toLocaleString('en-US')}` : 'No matches. Try fewer filters.';
     prev.disabled = start === 0;
@@ -122,7 +122,7 @@ function browse(rows) {
   refresh();
 }
 function loadDirectory() {
-  directory ??= fetch($('[data-directory]').dataset.directory, {signal: AbortSignal.timeout(12000)})
+  directory ??= fetch($('[data-directory]').dataset.directory, {signal: globalThis.AbortSignal?.timeout?.(12000)})
     .then(r => { if (!r.ok) throw Error(); return r.json(); });
   directory.then(browse).catch(() => {
     directory = null;
@@ -146,7 +146,7 @@ function market() {
     <div class="reel" role="group" aria-label="Choose a featured game"></div>
   </section>
   <section id="directory" aria-label="Game market">Loading the project directory…</section>
-  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Curated picks <span id="count" role="status"></span></h2>
+  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Games and apps <span id="count" role="status"></span></h2>
       <input type="search" id="q" placeholder="Search games, apps and creators" aria-label="Search games, apps and creators" value="${esc(f.q)}">
       <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Playing together">${opt('friends', 'Together with friends')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
       <select id="sort" aria-label="Order">${[['featured', 'Featured first'], ['az', 'A to Z']].map(([k, v]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
