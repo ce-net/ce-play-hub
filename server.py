@@ -1016,8 +1016,7 @@ def build_storefront(destination: Path, revision: str) -> None:
         'window.ceReport = () => confirm("GitHub issues are public. Do not include private information. Continue?") && window.open("https://github.com/ce-net/ce-play-hub/issues/new", "_blank", "noopener");',
         encoding="utf-8")
     page = (ROOT / "index.html").read_text("utf-8")
-    page = page.replace("/play-static/assets/", base + "assets/").replace(
-        "/play-static/screenshots/", base + "screenshots/")
+    page = page.replace("/play-static/", base)
     import html
     page = page.replace("lists every game", "lists live server entries. The storefront also includes the curated catalog.").replace(
         "Report a problem</button>", "Report on GitHub (public)</button>")

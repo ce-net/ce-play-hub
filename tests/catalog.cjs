@@ -93,6 +93,9 @@ if (process.argv.includes('--storefront')) {
     const html = fs.readFileSync(state + '/index.html','utf8');
     const data = JSON.parse(html.match(/<script id="storefront" type="application\/json">(.*?)<\/script>/s)[1]);
     assert.equal(data.revision, rev);
+    const assets = [...html.matchAll(/(?:src|href)="(\/play-static\/[^"]+)"/g)];
+    assert.ok(assets.length >= 4);
+    for (const [, url] of assets) assert.ok(fs.existsSync(url.replace('/play-static/', state + '/')), url);
     assert.deepEqual(Object.keys(data.launchers).sort(), ['everbrick','replicate','spacegame','voxel-seas']);
     for (const [id, page] of Object.entries(data.launchers)) {
       assert.ok(page.includes('<base href="/play-static/screenshots/play-aaaaaaaaaaaa/games/' + id + '/">'));
