@@ -28,11 +28,10 @@ async function save(res, name) { const a = document.createElement('a'); a.href =
 function matches() {
   const words = f.q.toLowerCase().split(/[\s_-]+/).filter(Boolean);
   return games.filter((g) => inKind(g, f.kind)
-    && (f.on === 'all' || (f.on.startsWith('store:') ? (g.publishers || []).includes(f.on.slice(6)) : f.on === 'friends' ? g.friends : runs(g).includes(f.on)))
+    && (f.on === 'all' || (f.on.startsWith('store:') ? g.kit !== false && (g.publishers || []).includes(f.on.slice(6)) : f.on === 'friends' ? g.friends : runs(g).includes(f.on)))
     && (!f.tag || (g.tags || []).includes(f.tag))
     && words.every((word) => `${g.id} ${g.type === 'app' ? 'apps' : 'games'} ${g.title} ${g.tagline} ${g.description} ${g.author} ${(g.tags || []).join(' ')} ${KINDS[kind(g)]}`.toLowerCase().includes(word)))
     .map((g, i) => [g, i]).sort(([a, i], [b, j]) => f.sort === 'az' ? a.title.localeCompare(b.title)
-      : f.sort === 'newest' ? String(b.updated_at || '').localeCompare(String(a.updated_at || '')) || i - j
       : onPhone ? runs(b).includes('phone') - runs(a).includes('phone') || i - j : i - j).map(([g]) => g);
 }
 function card(g) {
@@ -42,42 +41,67 @@ function card(g) {
 }
 function list() {
   const m = matches(), all = f.kind === 'all' && f.on === 'all' && !f.q && !f.tag;
-  $('#count').textContent = `Showing ${m.length} of ${games.length}`;
-  $('#games').className = `games${all ? ' wide' : ''}`;
+  $('#count').textContent = `${all ? games.length : m.length + " / " + games.length}`;
   $('#games').innerHTML = m.map(card).join('');
   $('#none').hidden = m.length > 0;
   $('#tag').hidden = !f.tag; $('#tag').textContent = `Tagged ${f.tag}. Clear`;
   $$('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kind === f.kind));
 }
+let featuredId = 'emberwild';
+function spotlight() {
+  const picks = ['emberwild', 'spacegame', 'everbrick', 'the-dungeon'].map(id => games.find(g => g.id === id)).filter(Boolean);
+  if (!picks.length) picks.push(games[0]);
+  const art = g => g.screenshots?.[g.id === 'emberwild' ? 2 : 0] || g.screenshots?.[0];
+  const render = g => {
+    featuredId = g.id;
+    $('#spot').innerHTML = `${art(g) ? `<img class="scene" src="${url(art(g))}" alt="" fetchpriority="high">` : ''}
+      <div class="lead-in">
+        <div class="eyebrow"><i></i>Featured game</div>
+        <h1>${esc(g.title)}</h1>
+        <div class="meta">${esc(KINDS[kind(g)] || kind(g))} <b>✦</b> ${esc(where(g))}${g.friends ? ' <b>✦</b> Multiplayer' : ''}</div>
+        <p>${esc(g.tagline)}</p>
+        <div class="btns">${go(g)}<button class="btn" data-open="${esc(g.id)}">Game details</button></div>
+      </div>`;
+    $$('[data-feature]').forEach(b => b.setAttribute('aria-pressed', b.dataset.feature === g.id));
+  };
+  $('.reel').innerHTML = picks.map(g => `<button data-feature="${esc(g.id)}" aria-label="Feature ${esc(g.title)}">${art(g) ? `<img src="${url(small(art(g)))}" alt="">` : esc(g.title)}</button>`).join('');
+  $$('[data-feature]').forEach((b,i) => b.onclick = () => render(picks[i]));
+  render(picks.find(g => g.id === featuredId) || picks[0]);
+}
 function market() {
   const g = games.find((x) => x.featured) || games[0];
   if (!g) { $('#root').innerHTML = '<div class="page"><h1>The game list did not load</h1><p class="intro">Check your connection, then try again.</p><button class="btn go" onclick="location.reload()">Try again</button></div>'; return; }
-  const shots = (g.screenshots || []).slice(0, 5);
+
   const kinds = Object.keys(KINDS).filter((k) => k === 'all' || games.some((x) => inKind(x, k)));
   const opt = (v, t) => `<option value="${v}"${f.on === v ? ' selected' : ''}>${t}</option>`;
   $('#root').innerHTML = `
-  <section class="lead"><img id="leadPic" src="${url(shots[0])}" alt="${esc(g.title)}, taken in the game" fetchpriority="high">
-    <div class="lead-in"><h1>${esc(g.title)}</h1><div><p>${esc(g.description)}</p>
-      <div class="btns"><a class="btn go" href="${url(g.play_url)}">Play ${esc(g.title)} now</a><a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source on GitHub</a>
-      <button class="btn" data-kit="${esc(g.id)}">Export for stores</button><a class="btn" href="https://music.ce-net.com/">Open Harmony Music</a></div></div>
-      <div class="thumbs">${shots.map((s, i) => `<button data-shot="${url(s)}" aria-pressed="${!i}" aria-label="Picture ${i + 1}"><img src="${url(small(s))}" alt=""></button>`).join('')}</div></div></section>
-  <div class="terms"><p><b>Every game here is free and open source.</b> You can also change ${esc(g.title)} and the other ce-net games and sell what you make on Steam, itch.io, Epic or anywhere else, if you credit ce-net, play.ce-net.com and music.ce-net.com. All other games follow their own licence.</p><p>${esc(g.title)}: ${esc(g.license)}<br>Audio: Harmony, MIT</p></div>
-  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Games and apps</h2>
+  <section class="lead" aria-label="Featured games">
+    <div id="spot" aria-live="polite"></div>
+    <div class="reel" role="group" aria-label="Choose a featured game"></div>
+  </section>
+  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Explore <span id="count" role="status"></span></h2>
       <input type="search" id="q" placeholder="Search games, apps and creators" aria-label="Search games, apps and creators" value="${esc(f.q)}">
       <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Playing together">${opt('friends', 'Together with friends')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
-      <select id="sort" aria-label="Order">${[['featured', 'Featured first'], ['newest', 'Newest first'], ['az', 'A to Z']].map(([k, v]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+      <select id="sort" aria-label="Order">${[['featured', 'Featured first'], ['az', 'A to Z']].map(([k, v]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="kinds" role="group" aria-label="Category">${kinds.map((k) => `<button data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
-      <div><span class="count" id="count" role="status"></span> <button class="link" id="tag" hidden style="padding:0 0 0 12px"></button></div></div>
+      <button class="link" id="tag" hidden></button></div>
     <div id="games" class="games"></div>
     <div class="empty" id="none" hidden><p>No matches. Try fewer filters, or add the one you were looking for.</p><div class="btns"><button class="btn go" id="clear">Show everything</button><button class="btn" data-view="publish">Publish a game</button></div></div></section>
-  ${songs.length ? `<section class="songs"><div class="songs-top"><h2>Songs from Harmony</h2><a class="btn" href="https://music.ce-net.com/marketplace.html">All music</a></div><div class="song-list">${songs.map((s) => `
-    <div class="song"><div><h3>${esc(String(s.name).replace(/^\P{L}+/u, ''))}</h3><p>${esc(s.author || 'community')}, ${esc(s.license || 'MIT')}${s.bpm ? `, ${esc(s.bpm)} BPM` : ''}. <a href="https://music.ce-net.com/marketplace.html?item=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Details</a></p></div>
-    <a class="btn" target="_blank" rel="noopener" href="https://music.ce-net.com/${esc((s.launch_url || 'marketplace.html').replace(/^\//, ''))}">Listen</a></div>`).join('')}</div></section>` : ''}`;
+  <aside class="terms"><h2>Open by design</h2><p>Play for free, explore the source, or build your own version. Check each project’s licence for sharing and commercial use. Credit ce-net, play.ce-net.com and Harmony when adapting ce-net games.</p><button class="btn" data-view="build">Start building →</button></aside>
+  <div id="music"></div>`;
+  renderMusic();
+  spotlight();
   list();
   $('#q').oninput = (e) => { f.q = e.target.value; list(); };
   $('#on').onchange = (e) => { f.on = e.target.value; list(); };
   $('#sort').onchange = (e) => { f.sort = e.target.value; list(); };
   $('#clear').onclick = () => { Object.assign(f, { kind: 'all', on: 'all', q: '', tag: '' }); $('#q').value = ''; $('#on').value = 'all'; list(); };
+}
+function renderMusic() {
+  if (!$('#music')) return;
+  $('#music').innerHTML = `${songs.length ? `<section class="songs"><div class="songs-top"><h2>Songs from Harmony</h2><a class="btn" href="https://music.ce-net.com/marketplace.html">All music</a></div><div class="song-list">${songs.map((s) => `
+    <div class="song"><div><h3>${esc(String(s.name).replace(/^\P{L}+/u, ''))}</h3><p>${esc(s.author || 'community')}, ${esc(s.license || 'MIT')}${s.bpm ? `, ${esc(s.bpm)} BPM` : ''}. <a href="https://music.ce-net.com/marketplace.html?item=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Details</a></p></div>
+    <a class="btn" target="_blank" rel="noopener" href="https://music.ce-net.com/${esc((s.launch_url || 'marketplace.html').replace(/^\//, ''))}">Listen</a></div>`).join('')}</div></section>` : ''}`;
 }
 
 /* one game */
@@ -88,12 +112,12 @@ function openGame(id, push = true) {
     ${shots.length > 1 ? `<div class="strip">${shots.map((s, i) => `<button data-pic="${url(s)}" aria-pressed="${!i}" aria-label="Picture ${i + 1}"><img src="${url(small(s))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
     <div class="sheet"><h2>${esc(g.title)}</h2><p><b>${esc(g.tagline)}</b></p><p>${esc(g.description)}</p>${g.note ? `<p>${esc(g.note)}</p>` : ''}${g.community ? '<p>Added by a player. We have not checked this game yet.</p>' : ''}
     <div class="btns">${go(g)}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">Report a problem</button></div>
-    <dl class="facts"><dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd><dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
+    <dl class="facts"><dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd>${g.publishers?.length ? `<dt>Platforms</dt><dd>${esc(g.publishers.map(k => STORES[k] || k).join(', '))}</dd>` : ''}<dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
     ${(g.tags || []).length ? `<div class="tags">${g.tags.map((t) => `<button data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
   if (!el.open) el.showModal(); el.scrollTop = 0;
-  if (push) history.replaceState(null, '', `/?game=${encodeURIComponent(id)}`);
+  if (push) history.pushState({detail:true}, '', `/?game=${encodeURIComponent(id)}`);
 }
-$('#sheet').addEventListener('close', () => { if (location.search.includes('game=')) history.replaceState(null, '', '/' + location.hash); });
+$('#sheet').addEventListener('close', () => { if (location.search.includes('game=')) { if (history.state?.detail) history.back(); else history.replaceState(null, '', '/' + location.hash); } });
 
 /* build with AI */
 const MCP = JSON.stringify({ mcpServers: { 'ce-play-games': { url: 'https://play.ce-net.com/play-api/mcp', transport: 'streamable-http' }, 'harmony-music': { url: 'https://music.ce-net.com/mcp', transport: 'streamable-http' } } }, null, 2);
@@ -181,7 +205,7 @@ function publish() {
     <label><span>Title</span><input name="title" required maxlength="96" placeholder="Nebula Drifter"></label><label><span>One line about it</span><input name="tagline" required maxlength="160" placeholder="Drift through a collapsing nebula"></label>
     <label><span>Where people play or download it</span><input name="play_url" required type="url" pattern="https://.*" placeholder="https://game.yourdomain.com/"></label><label><span>Source code</span><input name="github_url" required type="url" pattern="https://.*" placeholder="https://github.com/you/your-game"></label>
     <label><span>Made by</span><input name="author" placeholder="Your name or studio" maxlength="64"></label><label><span>Licence</span><input name="license" required value="AGPL-3.0" maxlength="64"></label>
-    <label><span>Category</span><select name="category">${Object.entries(KINDS).slice(1).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label><span>Plays on</span><select name="runs"><option value="browser phone">Browser and phone</option><option value="browser">Browser on a computer</option><option value="windows mac linux">Windows, Mac and Linux</option><option value="android">Android</option></select></label>
+    <label><span>Category</span><select name="category">${Object.entries(KINDS).slice(2).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label><span>Plays on</span><select name="runs"><option value="browser phone">Browser and phone</option><option value="browser">Browser on a computer</option><option value="windows mac linux">Windows, Mac and Linux</option><option value="android">Android</option></select></label>
     <label class="all"><span>Screenshot address <small>optional</small></span><input name="shot" type="url" pattern="https://.*" placeholder="https://yourdomain.com/screenshot.png"></label>
     <label class="all"><span>Description</span><textarea name="description" rows="4" maxlength="600"></textarea></label></div>
     <button class="btn go">Publish game</button><p class="say" role="status"></p></form></section>
@@ -196,20 +220,19 @@ function publish() {
 /* moving around */
 const VIEWS = { market, build, export: exporter, publish };
 function show(v, push = true) {
-  view = VIEWS[v] ? v : 'market';
+  view = Object.hasOwn(VIEWS, v) ? v : 'market';
   $$('.tabs [data-view]').forEach((b) => b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (push) history.pushState(null, '', view === 'market' ? '/' : `/#${view}`);
   VIEWS[view](); scrollTo(0, 0);
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-view],[data-open],[data-kit],[data-kind],[data-tag],[data-shot],[data-pic],[data-close],[data-share],[data-report],#tag,#siteReport'); if (e.target === $('#sheet')) return $('#sheet').close(); if (!t) return;
+  const t = e.target.closest('[data-view],[data-open],[data-kit],[data-kind],[data-tag],[data-pic],[data-close],[data-share],[data-report],#tag,#siteReport'); if (e.target === $('#sheet')) return $('#sheet').close(); if (!t) return;
   const d = t.dataset;
   if (d.view) show(d.view);
   else if (d.open) openGame(d.open);
   else if (d.kit) { kitFor = d.kit; $('#sheet').close(); show('export'); }
   else if (d.kind) { f.kind = d.kind; list(); }
   else if (d.tag) { f.tag = d.tag; $('#sheet').close(); if (view !== 'market') show('market'); else list(); $('#shelf').scrollIntoView(); }
-  else if (d.shot) { $('#leadPic').src = d.shot; $$('[data-shot]').forEach((b) => b.setAttribute('aria-pressed', b === t)); }
   else if (d.pic) { $('.sheet-pic').src = d.pic; $$('[data-pic]').forEach((b) => b.setAttribute('aria-pressed', b === t)); }
   else if ('close' in d) $('#sheet').close();
   else if (d.report) { const g = games.find((x) => x.id === d.report); ceReport(g.id, g.title); }
@@ -217,9 +240,16 @@ document.addEventListener('click', (e) => {
   else if (t.id === 'tag') { f.tag = ''; list(); }
   else if (t.id === 'siteReport') ceReport();
 });
-const fromUrl = () => show(location.hash.slice(1) || 'market', false);
+function fromUrl() {
+  const next = location.hash.slice(1) || 'market';
+  const id = new URLSearchParams(location.search).get('game');
+  if (next !== view || !$('#root').dataset.ready) show(next, false);
+  $('#root').dataset.ready = 'true';
+  if (id) openGame(id, false);
+  else if ($('#sheet').open) $('#sheet').close();
+}
 addEventListener('popstate', fromUrl);
 
 async function load() { try { games = (await (await fetch('/play-api/list_games')).json()).games || []; } catch { games = []; } }
-load().then(() => { fromUrl(); const g = new URLSearchParams(location.search).get('game'); if (g) openGame(g, false); });
-post('https://music.ce-net.com/ops/list_marketplace', { kind: 'song', status: 'published' }).then((r) => r.json()).then((j) => { songs = (j.items || []).slice(0, 6); if (games.length && view === 'market' && !f.q && !$('#sheet').open && scrollY < 200) market(); }).catch(() => {});
+load().then(fromUrl);
+post('https://music.ce-net.com/ops/list_marketplace', { kind: 'song', status: 'published' }).then((r) => r.json()).then((j) => { songs = (j.items || []).slice(0, 6); renderMusic(); }).catch(() => {});

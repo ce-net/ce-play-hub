@@ -33,4 +33,4 @@
 - `POST /play-api/download_game_starter_zip` — Download a runnable game starter `.ZIP` (3D Three.js, 2D Canvas, or Rust MP) pre-wired with Harmony audio, `.mcp.json`, `SKILL.md`, and ce-net credits.
 - `POST /play-api/export_publisher_bundle` / `POST /play-api/download_publisher_zip` — Export Steam VDF, itch.io `butler`, Epic BPT, GOG, Tauri/Electron, Mobile PWA & Federated `.cell/` bundles.
 - `POST /play-api/report`: send a problem report, `{"game","text"}`. Drop-in button: `https://play.ce-net.com/play-static/assets/report.js`.
-- `POST /play-api/register_peer` — Federate your own self-hosted `https://` game domain.
+- `POST /play-api/register_peer` — Administrator authorization required. Federate your own self-hosted `https://` game domain.

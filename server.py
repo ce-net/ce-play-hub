@@ -9,6 +9,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import hmac
+import posixpath
+import urllib.error
 import ipaddress
 import json
 import os
@@ -25,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
-STATE_DIR = ROOT / "state"
+STATE_DIR = Path(os.environ.get("PLAY_STATE_DIR") or ROOT / "state")
 STATE_FILE = STATE_DIR / "catalog.json"
 SHOTS_DIR = ROOT / "screenshots"
 CATALOG_FILE = ROOT / "games.json"
@@ -54,10 +57,9 @@ def _sanitize_html(raw: str) -> tuple[str, str]:
                 return p.stdout.decode("utf-8", errors="replace"), "rust:aether-safe-html"
         except Exception:
             pass
-    cleaned = re.sub(r"(?is)<(script|style|iframe|object|embed)[^>]*>.*?</\1>", "", txt)
-    cleaned = re.sub(r"(?i)\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", cleaned)
-    cleaned = re.sub(r"(?i)javascript\s*:", "blocked:", cleaned)
-    return cleaned, "fallback:strict-strip"
+    # Treat markup as text when the optional HTML validator is absent.
+    import html
+    return html.escape(txt), "fallback:plain-text"
 
 
 def _validate_public_https(raw_url: str) -> tuple[bool, str, str]:
@@ -93,21 +95,20 @@ def _default_state() -> dict[str, Any]:
 def _load_state() -> dict[str, Any]:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     if not STATE_FILE.exists():
+        if os.environ.get("PLAY_STATE_DIR"):
+            raise RuntimeError("Configured Play state must contain catalog.json")
         st = _default_state()
         STATE_FILE.write_text(json.dumps(st, indent=2), encoding="utf-8")
         return st
     try:
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        return _default_state()
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("Cannot read Play state. Refusing to overwrite it.") from exc
 
 
 def _curated() -> list[dict[str, Any]]:
     """Games kept in git (games.json), changed by pull request."""
-    try:
-        return list(json.loads(CATALOG_FILE.read_text("utf-8"))["games"])
-    except Exception:
-        return []
+    return list(json.loads(CATALOG_FILE.read_text("utf-8"))["games"])
 
 
 def _all_games(st: dict[str, Any]) -> list[dict[str, Any]]:
@@ -115,6 +116,23 @@ def _all_games(st: dict[str, Any]) -> list[dict[str, Any]]:
     cur = _curated()
     ids = {g["id"] for g in cur}
     return cur + [g for g in st["games"] if g.get("id") not in ids]
+
+
+_MAX_PROXY_BODY = 1 * 1024 * 1024
+# Games with a live server of their own, hosted here: first part of the path -> its port on this machine. The whole
+# connection is passed through, so web sockets work. The game's server serves everything below that path itself.
+LIVE_GAMES = {"dungeon": 8667}
+_LIVE_OPEN = threading.BoundedSemaphore(300)
+
+
+def _is_admin_request(headers: Any) -> bool:
+    expected = (os.environ.get("CE_PLAY_ADMIN_TOKEN") or "").strip()
+    if not expected:
+        return False
+    auth = (headers.get("Authorization") or headers.get("X-CE-Token") or "").strip()
+    if auth.lower().startswith("bearer "):
+        auth = auth[7:].strip()
+    return bool(auth) and hmac.compare_digest(auth, expected)
 
 
 def _too_many(kind: str, who: str, limit: int, seconds: int) -> bool:
@@ -529,12 +547,121 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id")
         self.end_headers()
 
+    def _live_game(self) -> bool:
+        """GET below a hosted game's path: hand the connection to the game. True when the path is a game's."""
+        # Cloudflare sends only /play-api and /play-static here, so a game also answers below /play-api, like ce-os
+        path = self.path.removeprefix("/play-api")
+        name = path.split("?", 1)[0].lstrip("/").split("/", 1)[0]
+        port = LIVE_GAMES.get(name)
+        if port is None or not path.startswith("/"):
+            return False
+        self.close_connection = True
+        if not _LIVE_OPEN.acquire(blocking=False):
+            self.send_error(503, "Too many players right now")
+            return True
+        try:
+            up = socket.create_connection(("127.0.0.1", port), timeout=10)
+        except OSError:
+            _LIVE_OPEN.release()
+            self.send_error(502, "The game is starting. Try again in a minute.")
+            return True
+        try:
+            live = "websocket" in (self.headers.get("Upgrade") or "").lower()
+            keep = ("Host", "Accept", "Accept-Encoding", "Range", "If-None-Match", "If-Modified-Since", "Origin", "User-Agent", "Cf-Connecting-Ip")
+            head = [f"GET {path} HTTP/1.1"] + [f"{k}: {self.headers[k]}" for k in keep if self.headers.get(k)]
+            if live:
+                head += ["Connection: Upgrade", "Upgrade: websocket"] + [f"{k}: {v}" for k, v in self.headers.items() if k.lower().startswith("sec-websocket-")]
+            else:
+                head += ["Connection: close"]
+            up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+            idle = 75 if live else 60     # a live game sends 20 times a second; silence means it is gone
+            up.settimeout(idle)
+            self.connection.settimeout(idle)
+            if live:
+                def back():
+                    try:
+                        while data := self.rfile.read1(65536):
+                            up.sendall(data)
+                    except (OSError, ValueError):
+                        pass
+                    finally:
+                        try:
+                            up.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                threading.Thread(target=back, daemon=True).start()
+            while data := up.recv(65536):
+                self.connection.sendall(data)
+        except OSError:
+            pass
+        finally:
+            up.close()
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            _LIVE_OPEN.release()
+        return True
+
+    def _proxy_ce_os(self, method):
+        parsed = urllib.parse.urlsplit(self.path)
+        clean_path = posixpath.normpath(parsed.path or "/")
+        if not (clean_path in ("/os", "/play-api/os") or clean_path.startswith(("/os/", "/play-api/os/"))):
+            self._send_json({"ok": False, "error": "forbidden proxy path"}, 403)
+            return
+        if "\r" in self.path or "\n" in self.path or "@" in clean_path:
+            self._send_json({"ok": False, "error": "invalid proxy path"}, 400)
+            return
+        target = "http://127.0.0.1:4198" + clean_path + (f"?{parsed.query}" if parsed.query else "")
+        body = None
+        if method == "POST":
+            try:
+                n = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                self._send_json({"ok": False, "error": "invalid Content-Length"}, 400)
+                return
+            if n < 0 or n > _MAX_PROXY_BODY:
+                self._send_json({"ok": False, "error": "proxy payload too large"}, 413)
+                return
+            body = self.rfile.read(n) if n > 0 else b""
+        hdrs = {}
+        for name in ("Content-Type", "Authorization", "CF-Connecting-IP"):  # ce-os signs in and rate limits on these
+            if self.headers.get(name):
+                hdrs[name] = self.headers.get(name)
+        req = urllib.request.Request(target, data=body, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read(10 * 1024 * 1024)
+                self.send_response(resp.status)
+                ct = resp.headers.get("Content-Type") or "application/octet-stream"
+                self.send_header("Content-Type", ct)
+                if resp.headers.get("Content-Security-Policy"):
+                    self.send_header("Content-Security-Policy", resp.headers.get("Content-Security-Policy"))
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(raw)
+        except urllib.error.HTTPError as e:
+            raw = e.read(2 * 1024 * 1024)
+            self.send_response(e.code)
+            self.send_header("Content-Type", e.headers.get("Content-Type", "application/json"))
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except Exception as e:
+            self._send_json({"ok": False, "error": f"ce_os_proxy: {e}"}, 502)
+
     def do_GET(self):
+        if self._live_game():
+            return
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/os", "/play-api/os") or parsed.path.startswith("/os/") or parsed.path.startswith("/play-api/os/"):
+            self._proxy_ce_os("GET")
+            return
         if parsed.path in ("/play-api/health", "/health"):
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "service": "ce-play-hub", "games": len(_all_games(st)), "peers": len(st["peers"])})
+            self._send_json({"ok": True, "service": "ce-play-hub", "catalog_sha256": hashlib.sha256(CATALOG_FILE.read_bytes()).hexdigest(), "games": len(_all_games(st)), "peers": len(st["peers"])})
             return
         if parsed.path in ("/llms.txt", "/llms-full.txt"):
             fpath = ROOT / parsed.path.lstrip("/")
@@ -571,6 +698,8 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 st = _load_state()
             self._send_json({"ok": True, "count": len(_all_games(st)), "games": _all_games(st), "peers": st["peers"]})
             return
+        if parsed.path.startswith("/screenshots/"):
+            parsed = parsed._replace(path="/play-static" + parsed.path)
         if parsed.path.startswith("/play-static/"):
             rel = urllib.parse.unquote(parsed.path[len("/play-static/"):]).lstrip("/")
             parts = rel.split("/")
@@ -606,8 +735,18 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(min(length, 6 * 1024 * 1024)) if length > 0 else b"{}"
+        if parsed.path in ("/os", "/play-api/os") or parsed.path.startswith("/os/") or parsed.path.startswith("/play-api/os/"):
+            self._proxy_ce_os("POST")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            self._send_json({"ok": False, "error": "Invalid Content-Length"}, 400)
+            return
+        if length < 0 or length > 6 * 1024 * 1024:
+            self._send_json({"ok": False, "error": "Payload too large (max 6 MiB)"}, 413)
+            return
+        raw = self.rfile.read(length) if length > 0 else b"{}"
         try:
             payload = json.loads(raw.decode("utf-8")) if raw else {}
         except Exception as exc:
@@ -663,7 +802,8 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/play-api/publish_game":
-            if _too_many("publish", self._who(), 5, 3600):
+            admin = _is_admin_request(self.headers)
+            if not admin and _too_many("publish", self._who(), 5, 3600):
                 self._send_json({"ok": False, "error": "You have published five games this hour. Try again later."}, 429)
                 return
             src_ok, _o, src_url = _validate_public_https(str(payload.get("github_url") or ""))
@@ -682,11 +822,6 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             play_url = clean_u
             safe_html, renderer = _sanitize_html(str(payload.get("raw_html") or ""))
             gid = _slug(str(payload.get("id") or title), "game")
-            with _LOCK:
-                taken = any(g.get("id") == gid for g in _all_games(_load_state()))
-            if taken:
-                self._send_json({"ok": False, "error": "A game with that name is already listed. Pick another title, or change the listing with a pull request."}, 409)
-                return
             shots = [x for x in (str(x)[:240] for x in (payload.get("screenshots") or [])) if x.startswith("https://")][:6]
             doc = {
                 "id": gid,
@@ -710,6 +845,13 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             }
             with _LOCK:
                 st = _load_state()
+                existing = next((g for g in st["games"] if g["id"] == gid), None)
+                if any(g["id"] == gid for g in _curated()) or (existing and not admin):
+                    self._send_json({"ok": False, "error": "A game with that name is already listed. Pick another title."}, 409)
+                    return
+                if existing:
+                    doc["featured"] = existing.get("featured", False)
+                    st["games"].remove(existing)
                 st["games"].insert(0, doc)
                 _save_state(st)
             self._send_json({"ok": True, "id": gid, "game": doc})
@@ -754,6 +896,9 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/play-api/register_peer":
+            if not _is_admin_request(self.headers):
+                self._send_json({"ok": False, "error": "Admin authorization required"}, 401)
+                return
             ok_u, origin, err = _validate_public_https(str(payload.get("origin") or ""))
             if not ok_u:
                 self._send_json({"ok": False, "error": err}, 400)
@@ -835,5 +980,5 @@ if __name__ == "__main__":
         raise SystemExit
     port = int(os.environ.get("PORT", "4195"))
     srv = ThreadingHTTPServer(("127.0.0.1", port), PlayHubHandler)
-    print(f"ce-play-hub (play.ce-net.com) listening on http://127.0.0.1:{port}", flush=True)
+    print(f"ce-play-hub (play.ce-net.com) listening on http://127.0.0.1:{srv.server_port}", flush=True)
     srv.serve_forever()

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>play.ce-net.com: free open-source games and apps</title>
+<title>play.ce-net.com · Open Entertainment and apps</title>
 <meta name="description" content="Free open-source games and apps to explore in your browser, on your phone or on your computer. Add your own, or start one with AI.">
-<meta name="theme-color" content="#241b38">
+<meta name="theme-color" content="#090d16">
 <meta property="og:title" content="Free open-source games and apps">
 <meta property="og:description" content="Play in your browser or on your phone. Add your own.">
 <meta property="og:image" content="https://play.ce-net.com/play-static/screenshots/emberwild-1.webp">
@@ -16,18 +16,18 @@
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="/">play.ce-net.com</a>
+  <a class="brand" href="/"><svg aria-hidden="true" viewBox="0 0 40 32"><path fill="currentColor" d="M7 3h26v4h4v7h3v14h-9v-4h-4v-4H13v4H9v4H0V14h3V7h4z"/><path fill="#090d16" d="M9 8h4v4h4v4h-4v4H9v-4H5v-4h4zm16 6h4v4h-4zm5-5h4v4h-4z"/></svg><span>play.ce-net.com<small>Open Entertainment</small></span></a>
   <nav class="tabs" aria-label="Sections">
-    <button data-view="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.5h-6A4 4 0 0 1 2 14v-1a5 5 0 0 1 5-5zM7.5 11v3M6 12.5h3M16.5 12h.01"/></svg>Games</button>
+    <button data-view="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.5h-6A4 4 0 0 1 2 14v-1a5 5 0 0 1 5-5zM7.5 11v3M6 12.5h3M16.5 12h.01"/></svg>Discover</button>
     <button data-view="build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a4 4 0 0 0 5 5l-9 9a2.5 2.5 0 0 1-4-4l9-9zM15 5l3-2 3 3-2 3"/></svg>Build with AI</button>
     <button data-view="export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l8-5 8 5v8l-8 4-8-4zM4 9l8 4 8-4M12 13v8"/></svg>Export</button>
     <button data-view="publish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg>Publish</button>
   </nav>
-  <a class="opt" href="https://music.ce-net.com/">Harmony Music</a>
-  <a class="opt txt" href="/llms.txt">llms.txt</a>
+  <a class="opt" href="https://music.ce-net.com/">♫ Harmony</a>
+  <a class="opt txt" href="/llms.txt">Developers</a>
 </header>
 
-<main id="root"></main>
+<main id="root"><p class="page" role="status">Loading the library…</p></main>
 
 <footer id="for-ai-agents">
   <h2>For AI agents and developers</h2>
@@ -50,7 +50,7 @@
         <li><code>POST /play-api/report</code> sends a problem report</li>
         <li><code>POST /play-api/download_game_starter_zip</code> makes a starter project</li>
         <li><code>POST /play-api/export_publisher_bundle</code> makes store files</li>
-        <li><code>POST /play-api/register_peer</code> connects your own game site</li>
+        <li><code>POST /play-api/register_peer</code> connects a game site (administrator only)</li>
       </ul>
     </div>
   </div>
@@ -62,7 +62,7 @@
     <a href="https://ce-net.com/agents.txt">agents.txt</a><a href="https://ce-net.com/">ce-net.com</a>
     <button class="link" id="siteReport" style="padding:8px 0">Report a problem</button>
   </nav>
-  <script type="application/ld+json" id="ce-agent-spec">{"@context":"https://schema.org","@type":"WebApplication","name":"play.ce-net.com — Open-Source Games & Multi-Publisher Hub","url":"https://play.ce-net.com/","description":"Open-source browser games marketplace, starter ZIP generator, Steam/itch/Epic/GOG publisher exporter, and federated game hub on CE-Net.","aiAgentInterface":{"mcpEndpoints":{"playHub":"https://play.ce-net.com/play-api/mcp","harmonyAudio":"https://music.ce-net.com/mcp","ceNetPublic":"https://ce-net.com/mcp","ceNetAccount":"https://ce-net.com/mcp/account"},"restEndpoints":[{"method":"GET","path":"/play-api/list_games"},{"method":"POST","path":"/play-api/publish_game"},{"method":"POST","path":"/play-api/download_game_starter_zip"},{"method":"POST","path":"/play-api/export_publisher_bundle"},{"method":"POST","path":"/play-api/register_peer"}],"skillUrl":"https://play.ce-net.com/skills/ce-game-builder/SKILL.md","cliInstall":"claude mcp add --transport http ce-net https://ce-net.com/mcp/account","discovery":{"llms_txt":"https://play.ce-net.com/llms.txt","llms_full_txt":"https://play.ce-net.com/llms-full.txt","ce_net_llms_txt":"https://ce-net.com/llms.txt","ce_net_agents_txt":"https://ce-net.com/agents.txt"}}}</script>
+  <script type="application/ld+json" id="ce-agent-spec">{"@context":"https://schema.org","@type":"WebApplication","name":"play.ce-net.com — Open-Source Games & Multi-Publisher Hub","url":"https://play.ce-net.com/","description":"Open-source browser games marketplace, starter ZIP generator, Steam/itch/Epic/GOG publisher exporter, and federated game hub on CE-Net.","aiAgentInterface":{"mcpEndpoints":{"playHub":"https://play.ce-net.com/play-api/mcp","harmonyAudio":"https://music.ce-net.com/mcp","ceNetPublic":"https://ce-net.com/mcp","ceNetAccount":"https://ce-net.com/mcp/account"},"restEndpoints":[{"method":"GET","path":"/play-api/list_games"},{"method":"POST","path":"/play-api/publish_game"},{"method":"POST","path":"/play-api/download_game_starter_zip"},{"method":"POST","path":"/play-api/export_publisher_bundle"},{"method":"POST","path":"/play-api/register_peer","requiresAdmin":true}],"skillUrl":"https://play.ce-net.com/skills/ce-game-builder/SKILL.md","cliInstall":"claude mcp add --transport http ce-net https://ce-net.com/mcp/account","discovery":{"llms_txt":"https://play.ce-net.com/llms.txt","llms_full_txt":"https://play.ce-net.com/llms-full.txt","ce_net_llms_txt":"https://ce-net.com/llms.txt","ce_net_agents_txt":"https://ce-net.com/agents.txt"}}}</script>
 </footer>
 
 <dialog id="sheet" aria-label="Game details"></dialog>

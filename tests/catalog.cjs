@@ -25,3 +25,60 @@ assert.equal(matches()[0].id, 'harmony');
 Object.assign(f, {kind: 'all', q: 'voxel_seas'});
 assert.match(go(matches()[0]), />Play<\/a>/);
 console.log(JSON.stringify({total: games.length, apps: apps.map(g => g.id)}));
+for (const id of ['emberwild','the-dungeon','harmony','voxel-seas','spacegame']) {
+  assert.ok(games.find(g => g.id === id), 'Missing live listing ' + id);
+}
+assert.ok(games.length >= 35);
+for (const id of ['voxel-seas','spacegame']) {
+  const g = games.find(item => item.id === id);
+  assert.match(g.play_url, new RegExp('/play-static/games/' + id + '/$'));
+  assert.ok(g.publishers.includes('steam'));
+}
+Object.assign(f, {q:'', sort:'az'});
+assert.deepEqual(Array.from(matches(), g => g.title),
+  games.map(g => g.title).sort((a,b) => a.localeCompare(b)));
+Object.assign(f, {on:'store:web'});
+assert.ok(matches().length > 0 && matches().every(g => g.kit !== false));
+
+// foreman/win-4b20. Real HTTP requests, isolated copy of the pre-upgrade state.
+async function integration() {
+  const {spawn} = require('node:child_process');
+  const path = require('node:path');
+  const state = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'play-test-'));
+  const file = path.join(state, 'catalog.json');
+  const original = JSON.stringify({games: [{id:'spacegame', play_url:'/old'}, {id:'community'}],
+    peers:[{id:'music'}]});
+  fs.writeFileSync(file, original);
+  const child = spawn('python3', ['server.py'], {
+    env:{...process.env, PORT:'0', PLAY_STATE_DIR:state, CE_PLAY_ADMIN_TOKEN:''},
+    stdio:['ignore','pipe','inherit']
+  });
+  const done = require('node:events').once(child, 'close');
+  const timer = setTimeout(() => child.kill(), 10000);
+  try {
+    const [line] = await Promise.race([require('node:events').once(child.stdout,'data'),
+      done.then(() => { throw Error('Server exited during startup'); })]);
+    const base = line.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const get = (url, opts) => fetch(base + url, opts);
+    for (const opts of [{}, {method:'POST',body:'{}'}]) {
+      const result = await (await get('/play-api/list_games', opts)).json();
+      assert.equal(result.count, games.length + 1);
+      assert.equal(result.games.find(g => g.id === 'spacegame').play_url,
+                   games.find(g => g.id === 'spacegame').play_url);
+      assert.equal(result.games.at(-1).id, 'community');
+      assert.deepEqual(result.peers, [{id:'music'}]);
+    }
+    assert.equal((await (await get('/.well-known/ce-play.json')).json()).games_count, games.length+1);
+    assert.equal((await get('/play-static/assets/site.css')).status, 200);
+    assert.equal((await get('/play-static/state/catalog.json')).status, 404);
+    assert.equal((await get('/play-api/register_peer', {method:'POST',body:'{}'})).status, 401);
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+    console.log('HTTP catalog, state preservation and peer permissions passed');
+  } finally {
+    clearTimeout(timer);
+    child.kill();
+    await done;
+    fs.rmSync(state, {recursive:true, force:true});
+  }
+}
+if (process.argv.includes('--integration')) integration().catch(e => { console.error(e); process.exitCode = 1; });

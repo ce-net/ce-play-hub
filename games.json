@@ -85,7 +85,11 @@
    "play_url": "https://play.ce-net.com/play-static/games/spacegame/",
    "github_url": "https://github.com/Leif-Rydenfalk/spacegame",
    "publishers": [
-    "web"
+    "web",
+    "steam",
+    "itch",
+    "epic",
+    "federated"
    ],
    "runs_on": [
     "browser",
@@ -950,7 +954,10 @@
    "play_url": "https://play.ce-net.com/play-static/games/voxel-seas/",
    "github_url": "https://github.com/Leif-Rydenfalk/voxel-seas",
    "publishers": [
-    "web"
+    "web",
+    "steam",
+    "itch",
+    "federated"
    ],
    "runs_on": [
     "browser",

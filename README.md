@@ -34,3 +34,9 @@ Options are described at the top of the file. A report that cannot be sent stays
 ## Licence
 
 The site is AGPL-3.0. Every game keeps its own licence, named in `games.json`. Screenshots belong to the projects they show.
+
+## Release checks
+
+Run `node tests/catalog.cjs` and `node tests/catalog.cjs --integration` on an isolated worker. Confirm the five legacy IDs remain in the catalog, with Spacegame and Voxel Seas opening their own pages. Check browser navigation from the catalog to a game and back. Verify the four hosted game folders, the external Emberwild route, Dungeon multiplayer, CE OS, and the Harmony links.
+
+Keep mutable state outside the release. Set PLAY_STATE_DIR to the existing persistent directory containing catalog.json and reports. An explicitly configured directory must already have a readable catalog. Preserve the existing public routes, peer registration authorization and gameplay services. The health endpoint includes catalog_sha256 to compare against games.json. A rollback must switch code only and retain the same state directory. Confirm a previously added community listing survives both switches before production activation.
