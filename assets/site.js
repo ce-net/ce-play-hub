@@ -111,7 +111,7 @@ function openGame(id, push = true) {
   el.innerHTML = `<button class="x" data-close aria-label="Close">×</button>${shots[0] ? `<img class="sheet-pic" src="${url(shots[0])}" alt="${esc(g.title)}">` : ''}
     ${shots.length > 1 ? `<div class="strip">${shots.map((s, i) => `<button data-pic="${url(s)}" aria-pressed="${!i}" aria-label="Picture ${i + 1}"><img src="${url(small(s))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
     <div class="sheet"><h2>${esc(g.title)}</h2><p><b>${esc(g.tagline)}</b></p><p>${esc(g.description)}</p>${g.note ? `<p>${esc(g.note)}</p>` : ''}${g.community ? '<p>Added by a player. We have not checked this game yet.</p>' : ''}
-    <div class="btns">${go(g)}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">Report a problem</button></div>
+    <div class="btns">${go(g)}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">${snapshot ? 'Report on GitHub (public)' : 'Report a problem'}</button></div>
     <dl class="facts"><dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd>${g.publishers?.length ? `<dt>Platforms</dt><dd>${esc(g.publishers.map(k => STORES[k] || k).join(', '))}</dd>` : ''}<dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
     ${(g.tags || []).length ? `<div class="tags">${g.tags.map((t) => `<button data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
   if (!el.open) el.showModal(); el.scrollTop = 0;
@@ -133,7 +133,7 @@ function build() {
       <div class="btns"><button class="btn" id="cpSkill">Copy command</button><a class="btn" href="/skills/ce-game-builder/SKILL.md">Read SKILL.md</a><a class="btn" href="/llms.txt">llms.txt</a><a class="btn" href="/llms-full.txt">llms-full.txt</a><a class="btn" href="https://music.ce-net.com/llms.txt">Music llms.txt</a></div></div>
     <div><h2>Connect over MCP</h2><p>Paste this into Claude Desktop, Cursor, Antigravity or any MCP client to reach games and music.</p><pre>${esc(MCP)}</pre>
       <div class="btns"><button class="btn" id="cpMcp">Copy settings</button><button class="btn" id="tryMcp">Test the connection</button></div><pre id="mcpOut" hidden style="margin-top:14px"></pre></div></section>
-  <section class="part"><h2>Let players report problems</h2><p>Add this line to your game. Players get a report button, and you get the text with screen size, browser and errors.</p><pre>${esc('<script src="https://play.ce-net.com/play-static/assets/report.js" data-game="your-game-id"></script>')}</pre></section></div>`;
+  ${snapshot ? '' : `<section class="part"><h2>Let players report problems</h2><p>Add this line to your game. Players get a report button, and you get the text with screen size, browser and errors.</p><pre>${esc('<script src="https://play.ce-net.com/play-static/assets/report.js" data-game="your-game-id"></script>')}</pre></section>`}</div>`;
   $('#cpSkill').onclick = () => copy(SKILL, 'the command'); $('#cpMcp').onclick = () => copy(MCP, 'the settings');
   $('#tryMcp').onclick = async () => { const o = $('#mcpOut'); o.hidden = false; o.textContent = 'Asking the server for its tools'; try { const j = await (await post('/play-api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })).json(); o.textContent = JSON.stringify(j.result || j, null, 2); } catch { o.textContent = 'The server did not answer. Try again in a moment.'; } };
   $('#starter').onsubmit = async (e) => {
@@ -147,6 +147,10 @@ function build() {
 const CAPS = [['steam_header', 'Steam header', 460, 215], ['steam_main', 'Steam main capsule', 616, 353], ['steam_small', 'Steam small capsule', 231, 87], ['steam_lib', 'Steam library portrait', 600, 900], ['steam_hero', 'Steam library hero', 1920, 620], ['itch_cover', 'itch.io cover', 630, 500], ['epic_hero', 'Epic and GOG landscape', 1920, 1080], ['app_icon', 'iOS and Android icon', 1024, 1024]];
 function exporter() {
   const kits = games.filter((g) => g.kit !== false); if (!kits.some((g) => g.id === kitFor)) kitFor = (kits[0] || {}).id;
+  if (!kits.length) {
+    $('#root').innerHTML = '<div class="page"><h1>Store kits are offline</h1><p>Try again once the catalog service reconnects.</p><button class="btn" data-view="market">Browse games</button></div>';
+    return;
+  }
   $('#root').innerHTML = `<div class="page"><h1>Multi-Publisher Exporter</h1><p class="intro">Get your game ready for Steam, itch.io, Epic, GOG, consoles, phones and the web. You download one ZIP with the store files, pictures in the exact sizes and the texts.</p>
   <section class="part"><h2>Release kit</h2><form id="kit"><div class="fields">
       <label><span>Game</span><select name="game">${kits.map((g) => `<option value="${esc(g.id)}"${g.id === kitFor ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select></label>
@@ -162,7 +166,13 @@ function exporter() {
   const form = $('#kit'), val = () => Object.fromEntries(new FormData(form)); let last = null;
   const body = () => { const { game, target, ...o } = val(); return { game_id: game, publisher: target, opts: { ...o, author: o.author.trim() || 'Your Studio', version: o.version.trim() || '1.0.0', steam_branch: o.steam_branch.trim() || 'default', itch_user: o.itch_user.trim() || 'your-name' } }; };
   const load = async () => {
-    try { last = await (await post('/play-api/export_publisher_bundle', body())).json(); } catch { $('#checks').innerHTML = '<li>The checklist did not load. Press Update files and checklist.</li>'; return; }
+    try {
+      const request = body();
+      const bundle = await (await post('/play-api/export_publisher_bundle', request)).json();
+      if (!form.isConnected || request.game_id !== val().game || request.publisher !== val().target) return;
+      if (request.game_id !== bundle.game_id) throw Error('Wrong game');
+      last = bundle;
+    } catch { $('#checks').innerHTML = '<li>The checklist did not load. Press Update files and checklist.</li>'; return; }
     if (!$('#ready')) return;
     $('#ready').textContent = `${last.ready_pct || 0}% ready`; $('#nfiles').textContent = last.file_count || '';
     $('#checks').innerHTML = (last.checks || []).map((c) => `<li class="${c.ok ? 'ok' : ''}"><span class="sr">${c.ok ? 'Done:' : 'To do:'} </span>${esc(c.label)}</li>`).join('');
@@ -194,7 +204,11 @@ function exporter() {
   };
   form.game.onchange = () => { kitFor = form.game.value; shots(); draw(); load(); }; form.target.onchange = load; $('#again').onclick = load; $('#shot').onchange = $('#words').onchange = draw;
   $('#cpKit').onclick = () => last && copy(JSON.stringify(last, null, 2), 'the kit as JSON');
-  form.onsubmit = async (e) => { e.preventDefault(); const s = $('.say', form); s.className = 'say'; s.textContent = 'Making your release kit'; try { const r = await post('/play-api/download_publisher_zip', body()); if (!r.ok) throw 0; await save(r, `${val().game}-${val().target}-release-kit.zip`); s.textContent = 'Downloaded.'; } catch { s.className = 'say bad'; s.textContent = 'The release kit could not be made. Try again in a moment.'; } };
+  form.onsubmit = async (e) => { e.preventDefault(); const s = $('.say', form); s.className = 'say'; s.textContent = 'Making your release kit'; try { const request = body();
+      const filename = `${request.game_id}-${request.publisher}-release-kit.zip`;
+      const r = await post('/play-api/download_publisher_zip', request);
+      if (!r.ok || !r.headers.get('Content-Disposition')?.includes('"' + filename + '"')) throw Error('Wrong download');
+      await save(r, filename); s.textContent = 'Downloaded.'; } catch { s.className = 'say bad'; s.textContent = 'The release kit could not be made. Try again in a moment.'; } };
   shots(); draw(); load();
 }
 
@@ -212,6 +226,12 @@ function publish() {
   <section class="part"><h2>Contribute on GitHub</h2><p>This whole site is open source. Add a game to <code>games.json</code>, fix a page or improve the exporter with a pull request.</p><div class="btns"><a class="btn" href="https://github.com/ce-net/ce-play-hub" target="_blank" rel="noopener">Open the repository</a><a class="btn" href="https://github.com/ce-net/ce-play-hub/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">How to contribute</a></div></section></div>`;
   $('#pub').onsubmit = async (e) => {
     e.preventDefault(); const { shot, runs: r, ...d } = Object.fromEntries(new FormData(e.target)), s = $('.say', e.target); s.className = 'say'; s.textContent = 'Publishing';
+    const id = d.title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+    if (id && games.some(g => g.id === id)) {
+      s.className = 'say bad';
+      s.textContent = 'This title is already listed. Choose a different title or update the original on GitHub.';
+      return;
+    }
     try { const j = await (await post('/play-api/publish_game', { ...d, author: d.author || 'community', runs_on: r.split(' '), screenshots: shot ? [shot] : [] })).json(); if (!j.ok) throw new Error(j.error); toast(`Published ${j.game.title}`); await load(); show('market'); openGame(j.id); }
     catch (err) { s.className = 'say bad'; s.textContent = err.message || 'The game could not be published. Try again in a moment.'; }
   };
@@ -250,6 +270,36 @@ function fromUrl() {
 }
 addEventListener('popstate', fromUrl);
 
-async function load() { try { games = (await (await fetch('/play-api/list_games')).json()).games || []; } catch { games = []; } }
-load().then(fromUrl);
+function mergeCatalog(curated, live) {
+  const available = new Map(live.map(g => [g.id, g.play_url]));
+  const ids = new Set(curated.map(g => g.id));
+  // Older publishers silently export the first game when asked for an unknown ID.
+  return curated.map(g => available.get(g.id) === g.play_url ? g : {...g, kit: false})
+    .concat(live.filter(g => !ids.has(g.id)));
+}
+const snapshot = JSON.parse($('#storefront')?.textContent || 'null');
+async function load() {
+  let live = [];
+  try {
+    const response = await fetch('/play-api/list_games', {signal: AbortSignal.timeout(6000)});
+    const data = await response.json();
+    if (response.ok && Array.isArray(data.games)) live = data.games;
+  } catch { /* The static catalog remains playable while the API is offline. */ }
+  games = snapshot ? mergeCatalog(snapshot.catalog, live) : live;
+}
+const launch = new URLSearchParams(location.search).get('launch');
+if (launch && snapshot && Object.hasOwn(snapshot.launchers, launch)) {
+  const game = snapshot.catalog.find(g => g.id === launch);
+  document.title = game.title + ' · play.ce-net.com';
+  const frame = document.createElement('iframe');
+  frame.title = game.title;
+  frame.allowFullscreen = true;
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+  // Only game documents packaged from this revision can be launched.
+  frame.srcdoc = snapshot.launchers[launch];
+  document.body.replaceChildren(frame);
+  frame.focus();
+} else {
+  load().then(fromUrl);
 post('https://music.ce-net.com/ops/list_marketplace', { kind: 'song', status: 'published' }).then((r) => r.json()).then((j) => { songs = (j.items || []).slice(0, 6); renderMusic(); }).catch(() => {});
+}

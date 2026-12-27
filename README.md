@@ -40,3 +40,9 @@ The site is AGPL-3.0. Every game keeps its own licence, named in `games.json`. S
 Run `node tests/catalog.cjs` and `node tests/catalog.cjs --integration` on an isolated worker. Confirm the five legacy IDs remain in the catalog, with Spacegame and Voxel Seas opening their own pages. Check browser navigation from the catalog to a game and back. Verify the four hosted game folders, the external Emberwild route, Dungeon multiplayer, CE OS, and the Harmony links.
 
 Keep mutable state outside the release. Set PLAY_STATE_DIR to the existing persistent directory containing catalog.json and reports. An explicitly configured directory must already have a readable catalog. Preserve the existing public routes, peer registration authorization and gameplay services. The health endpoint includes catalog_sha256 to compare against games.json. A rollback must switch code only and retain the same state directory. Confirm a previously added community listing survives both switches before production activation.
+
+## Serving the storefront with an older Play API
+
+On an isolated worker with a clean archive, run `node tests/catalog.cjs --integration --storefront` and `python3 server.py storefront OUT COMMIT` using the full revision. The older service serves the homepage and media from disk. Its live API and state stay independent of this package. The package embeds the reviewed catalog and four game documents, appends live entries by ID and limits exports to listings the live API knows. Problem reports open GitHub Issues on these origins.
+
+Stage the versioned assets under the existing public media root, verify their hashes and public delivery, then switch the homepage atomically. Check the previous homepage hash before switching. Roll back by restoring the verified prior homepage and keep both asset versions. Never replace private state. Verify the public homepage revision, visible listing count, game launches and API separately.

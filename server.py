@@ -972,9 +972,69 @@ def print_reports(game: str = "") -> None:
                 print(f"{r['at']} {r['game']} [{r['screen']}{' touch' if r['touch'] else ''}] {r['id']}\n  {r['text']}" + (f"\n  picture: state/{r['shot']}" if r.get("shot") else "") + "".join(f"\n  error: {e}" for e in r["errors"]))
 
 
+def build_storefront(destination: Path, revision: str) -> None:
+    """Stage an immutable storefront for origins serving index and public media only."""
+    import shutil
+    if not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("Supply the full source revision")
+    folder = Path("screenshots") / ("play-" + revision[:12])
+    base = "/play-static/" + folder.as_posix() + "/"
+    public = destination / folder
+    public.mkdir(parents=True, exist_ok=False)
+    catalog = _curated()
+    launchers = {}
+    for g in catalog:
+        g["screenshots"] = [s.replace("/play-static/screenshots/", base + "screenshots/", 1)
+                            for s in g.get("screenshots", [])]
+        if not g["play_url"].startswith("https://play.ce-net.com/play-static/games/"):
+            continue
+        gid = g["id"]
+        if not re.fullmatch(r"[a-z0-9-]+", gid):
+            raise ValueError("Invalid game folder")
+        game_path = f"games/{gid}/"
+        page = (ROOT / game_path / "index.html").read_text("utf-8")
+        if "<head>" not in page:
+            raise ValueError(f"No document head in {gid}")
+        page = page.replace("<head>", f'<head><base href="{base}{game_path}">', 1)
+        launchers[gid] = page.replace("/play-static/assets/", base + "assets/")
+        g["play_url"] = "https://play.ce-net.com/?launch=" + gid
+
+    notices = []
+    for directory in PUBLIC_DIRS:
+        for src in sorted((ROOT / directory).rglob("*")):
+            if src.name.startswith(("LICENSE", "NOTICE", "OFL")) and src.is_file() and not src.is_symlink():
+                notices.append(str(src.relative_to(ROOT)) + "\n" + src.read_text("utf-8"))
+            if src.suffix not in {".js", ".css", ".woff2", ".webp", ".png", ".jpg"}:
+                continue
+            if src.is_symlink() or not src.resolve().is_relative_to(ROOT / directory):
+                raise ValueError("Only regular project files can be staged")
+            target = public / src.relative_to(ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, target)
+    # This origin has no reports endpoint. Never queue private reports that it cannot accept.
+    (public / "assets/report.js").write_text(
+        'window.ceReport = () => confirm("GitHub issues are public. Do not include private information. Continue?") && window.open("https://github.com/ce-net/ce-play-hub/issues/new", "_blank", "noopener");',
+        encoding="utf-8")
+    page = (ROOT / "index.html").read_text("utf-8")
+    page = page.replace("/play-static/assets/", base + "assets/").replace(
+        "/play-static/screenshots/", base + "screenshots/")
+    import html
+    page = page.replace("lists every game", "lists live server entries. The storefront also includes the curated catalog.").replace(
+        "Report a problem</button>", "Report on GitHub (public)</button>")
+    page = page.replace("</footer>", '<details><summary>Game and font licences</summary><pre>' +
+                        html.escape("\n\n".join(notices)) + '</pre></details></footer>')
+    data = json.dumps({"revision": revision, "catalog": catalog, "launchers": launchers},
+                      separators=(",", ":")).replace("<", "\\u003c")
+    page = page.replace("</head>", f'<script id="storefront" type="application/json">{data}</script></head>', 1)
+    (destination / "index.html").write_text(page, encoding="utf-8")
+
+
 if __name__ == "__main__":
     import sys
 
+    if sys.argv[1:2] == ["storefront"]:
+        build_storefront(Path(sys.argv[2]), sys.argv[3])
+        raise SystemExit
     if sys.argv[1:2] == ["reports"]:
         print_reports(*sys.argv[2:3])
         raise SystemExit

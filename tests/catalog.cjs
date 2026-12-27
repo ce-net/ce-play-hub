@@ -82,3 +82,37 @@ async function integration() {
   }
 }
 if (process.argv.includes('--integration')) integration().catch(e => { console.error(e); process.exitCode = 1; });
+
+// An origin that only serves a homepage and media can still host the full catalog.
+if (process.argv.includes('--storefront')) {
+  const {execFileSync} = require('node:child_process');
+  const state = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'play-store-'));
+  try {
+    const rev = 'a'.repeat(40);
+    execFileSync('python3', ['server.py', 'storefront', state, rev]);
+    const html = fs.readFileSync(state + '/index.html','utf8');
+    const data = JSON.parse(html.match(/<script id="storefront" type="application\/json">(.*?)<\/script>/s)[1]);
+    assert.equal(data.revision, rev);
+    assert.deepEqual(Object.keys(data.launchers).sort(), ['everbrick','replicate','spacegame','voxel-seas']);
+    for (const [id, page] of Object.entries(data.launchers)) {
+      assert.ok(page.includes('<base href="/play-static/screenshots/play-aaaaaaaaaaaa/games/' + id + '/">'));
+      assert.ok(data.catalog.some(g => g.play_url === 'https://play.ce-net.com/?launch=' + id));
+    }
+    for (const game of data.catalog) {
+      for (const url of game.screenshots) {
+        const path = url.replace('/play-static/', state + '/');
+        assert.ok(fs.existsSync(path), path);
+        assert.ok(fs.existsSync(path.replace('.webp','-s.webp')), path);
+      }
+    }
+    const merge = vm.runInNewContext('(' + source.slice(source.indexOf('function mergeCatalog('),
+      source.indexOf('const snapshot =')) + ')');
+    const mixed = merge(data.catalog, [{id:'spacegame',play_url:'old'}, {id:'extra'}]);
+    assert.equal(mixed.length, games.length + 1);
+    assert.ok(mixed.find(g => g.id === 'spacegame').play_url.endsWith('?launch=spacegame'));
+    assert.equal(mixed.find(g => g.id === "spacegame").kit, false);
+    assert.equal(mixed.find(g => g.id === 'everbrick').kit, false);
+    assert.equal(merge(data.catalog, []).length, games.length);
+    console.log('Storefront package, launchers, screenshots and mixed catalog passed');
+  } finally { fs.rmSync(state, {recursive:true, force:true}); }
+}
