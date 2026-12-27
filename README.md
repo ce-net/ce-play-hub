@@ -46,3 +46,15 @@ Keep mutable state outside the release. Set PLAY_STATE_DIR to the existing persi
 On an isolated worker with a clean archive, run `node tests/catalog.cjs --integration --storefront` and `python3 server.py storefront OUT COMMIT` using the full revision. The older service serves the homepage and media from disk. Its live API and state stay independent of this package. The package embeds the reviewed catalog and four game documents, appends live entries by ID and limits exports to listings the live API knows. Problem reports open GitHub Issues on these origins.
 
 Stage the versioned assets under the existing public media root, verify their hashes and public delivery, then switch the homepage atomically. Check the previous homepage hash before switching. Roll back by restoring the verified prior homepage and keep both asset versions. Never replace private state. Verify the public homepage revision, visible listing count, game launches and API separately.
+
+### Game market
+
+The project directory uses a factual snapshot, separate from the launchable catalog and publisher API.
+Run `python3 server.py market INPUT assets/market.json` with PyYAML and the following inputs.
+
+* data/entries from Trilarion/opensourcegames 19df36d66a2915d2125fc8c0cf2798685fbb49b1 (CC0)
+* data/games from opengaming/osgameclones 3a6994d85c9e007325a1040f439d778a7ca49a26 (CC BY 4.0, attribution in the market)
+* apps.bin from ce-market da8fff8157fc903d3977465e419f4937caf4aea4
+* android.json from https://f-droid.org/repo/index-v2.json packages in index order. Select metadata with a name and categories ending in " Game". Write arrays of package ID, en-US name (fallback first available), sourceCode, license and matching categories.
+
+The importer filters reported licences and common utilities, collapses matching normalized titles or URLs, and skips curated duplicates. Data is incomplete. Shared names may hide distinct games, aliases and non-game projects can remain, upstream links may expire, and open code does not establish asset rights or playability. No third-party game content runs in the directory. The media-only legacy origin serves the same JSON bytes under a versioned .js path read by fetch.

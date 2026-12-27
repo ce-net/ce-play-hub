@@ -93,6 +93,15 @@ if (process.argv.includes('--storefront')) {
     const html = fs.readFileSync(state + '/index.html','utf8');
     const data = JSON.parse(html.match(/<script id="storefront" type="application\/json">(.*?)<\/script>/s)[1]);
     assert.equal(data.revision, rev);
+    const raw = fs.readFileSync("assets/market.json","utf8");
+    assert.equal(fs.readFileSync(html.match(/data-directory="([^"]+)"/)[1].replace("/play-static/", state + "/"),"utf8"),raw);
+    const projects = JSON.parse(raw);
+    assert.ok(projects.length > 3000);
+    assert.equal(new Set(projects.map(row => row[3].toLowerCase())).size, projects.length);
+    for (const [title, provider, lic, href,,,, install] of projects) {
+      assert.ok(title && provider && lic && new URL(href).protocol === "https:");
+      if (install) assert.equal(new URL(install).hostname, "f-droid.org");
+    }
     const assets = [...html.matchAll(/(?:src|href)="(\/play-static\/[^"]+)"/g)];
     assert.ok(assets.length >= 4);
     for (const [, url] of assets) assert.ok(fs.existsSync(url.replace('/play-static/', state + '/')), url);

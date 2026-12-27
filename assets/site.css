@@ -188,3 +188,29 @@ dialog::backdrop{background:rgba(16,10,28,.78)}
   .sheet .btn.go{flex-basis:100%;min-height:52px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* Project directory */
+#directory{margin:24px var(--pad) 36px;padding:22px 0;border-block:1px solid var(--line);color:var(--soft)}
+#directory h2,#directory h3{color:var(--ink)}
+#directory h2 span,#directory small{color:var(--sun)}
+#directory a{color:var(--mint);font-weight:700}
+#directory .find-top{margin-bottom:10px}
+.filters{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:10px;margin:20px 0 12px}
+.filters>*{min-width:0}
+.pages,.projects article{display:flex;align-items:center;gap:10px}
+.pages span{margin-right:auto}
+.pages button:disabled{opacity:.5;cursor:default}
+.projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.projects article{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:14px 18px;justify-content:space-between;overflow-wrap:anywhere}
+.projects article:hover{border-color:var(--mint)}
+.projects article div+div{flex:none;display:grid;gap:6px;justify-items:end}
+.projects h3{font-size:20px;margin:3px 0}
+.projects p,#directory details{font-size:14px}
+#directory summary{cursor:pointer}
+@media(max-width:780px){
+  .projects{grid-template-columns:minmax(0,1fr)}
+  .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .filters input,.filters select:last-child{grid-column:1/-1}
+  .projects article{padding:10px 12px}
+  .pages .btn{padding:8px 10px}
+}

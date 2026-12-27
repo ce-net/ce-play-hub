@@ -972,6 +972,76 @@ def print_reports(game: str = "") -> None:
                 print(f"{r['at']} {r['game']} [{r['screen']}{' touch' if r['touch'] else ''}] {r['id']}\n  {r['text']}" + (f"\n  picture: state/{r['shot']}" if r.get("shot") else "") + "".join(f"\n  error: {e}" for e in r["errors"]))
 
 
+def build_market(root: Path, output: Path):
+    """Import factual project metadata only. Never fetch or run third-party games."""
+    import gzip
+    import yaml
+    from collections import Counter
+
+    rows = []
+    titles, sources = set(), set()
+    def key(name):
+        return re.sub(r"[\W_]", "", name.casefold())
+    def canonical(url):
+        return url.rstrip("/").removesuffix(".git").casefold()
+    for game in json.loads((ROOT / "games.json").read_text())["games"]:
+        titles.add(key(game["title"]))
+        sources.add(canonical(game.get("github_url") or ""))
+
+    def add(provider, title, url, license_id, systems, genre="", caution="", install=""):
+        if not title or not url or not license_id:
+            return
+        if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.[a-zA-Z]+/[^<>\s\\\"']+", url):
+            return
+        if not re.fullmatch(r"(?i)(?:A?GPL|LGPL)-?[123](?:\.[01])?(?:-only|-or-later|\+)?|MIT|MPL(?:-2.0)?|Zlib|Apache(?:-2\.0)?|(?:[23]-clause )?BSD(?:[23]|-[23]-Clause)?|ISC|Unlicense|CC0(?:-1\.0)?|Public domain|PD", license_id):
+            return
+        if urllib.parse.urlsplit(url).hostname in ("github.com", "gitlab.com", "codeberg.org"):
+            url = url.removesuffix(".git")
+        name = key(title)
+        if not name or name in titles or canonical(url) in sources:
+            return
+        if re.search(r"(?i)\b(launcher|emulator|editor|scanner|manager|companion|server|toolkit|utilities|installer|engine|tracker|client|calculator|helper|tools?|library|cheats?|guide|mods?|sdk|scoreboard|controller)\b", title):
+            return
+        titles.add(name)
+        sources.add(canonical(url))
+        rows.append([title, provider, license_id, url, systems, genre, caution, install])
+
+    for app, title, repo, lic, tags in json.loads((root / "android.json").read_text()):
+        add("F-Droid", title, repo, lic, "Android", tags[0].removesuffix(" Game"), "", "https://f-droid.org/packages/" + app + "/")
+    entries = root / "data/entries"
+    for filename in sorted(set(re.findall(r"\]\(\.\./([^/)]+\.md)\)", (entries / "tocs/_games.md").read_text()))):
+        if not (entries / filename).is_file():
+            continue
+        body = (entries / filename).read_text()
+        fields = dict(re.findall(r"^- ([^:\n]+): (.*)$", body, re.M))
+        repo = re.search(r"https://[^\s,]+", fields.get("Code repository", ""))
+        if repo:
+            tags = fields.get("Keyword", "")
+            add("OSGL", body.splitlines()[0].lstrip("# ").strip(), repo.group(), fields.get("Code license"),
+                fields.get("Platform", ""), tags.split(",")[0],
+                "Check original assets" if "content commercial" in tags else "")
+    for path in sorted((root / "data/games").glob("*.yaml")):
+        for game in yaml.safe_load(path.read_text()) or []:
+            licenses = game.get("licenses") or []
+            if game.get("type") not in ("remake", "official", "clone", "similar") or len(licenses) != 1:
+                continue
+            add("OSGameClones", game["name"], game.get("repo"), licenses[0],
+                ", ".join(game.get("platforms") or []), game["type"],
+                "Original assets required" if game.get("content") == "commercial" else game.get("status", ""))
+    with gzip.open(root / "apps.bin", "rt") as stream:
+        for line in stream:
+            fields = line.rstrip().split("\t")
+            if len(fields) != 8 or fields[6] != "Game" or fields[3] != "Flathub":
+                continue
+            app, _, title, _, lic, description, _, _ = fields
+            if re.search(r"(?i)\b(launcher|emulat\w*|editor|manager|companion|dedicated server|toolkit|utility|installer|front.?end|tracker|tools?|library|modding|controller|wrapper|benchmark|configuration|platform for|overlay)\b", description):
+                continue
+            add("Flathub", title, "https://flathub.org/apps/" + app[1:], lic, "Linux", "Flatpak")
+    rows.sort(key=lambda row: row[0].casefold())
+    print(len(rows), Counter(row[1] for row in rows), rows[:3])
+    output.write_text("[\n" + ",\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n]\n", encoding="utf-8")
+
+
 def build_storefront(destination: Path, revision: str) -> None:
     """Stage an immutable storefront for origins serving index and public media only."""
     import shutil
@@ -1018,8 +1088,10 @@ def build_storefront(destination: Path, revision: str) -> None:
     (public / "assets/report.js").write_text(
         'window.ceReport = () => confirm("GitHub issues are public. Do not include private information. Continue?") && window.open("https://github.com/ce-net/ce-play-hub/issues/new", "_blank", "noopener");',
         encoding="utf-8")
+    # The legacy origin allowlists .js. Fetch as JSON, never execute directory data.
+    shutil.copyfile(ROOT / "assets/market.json", public / "assets/market.js")
     page = (ROOT / "index.html").read_text("utf-8")
-    page = page.replace("/play-static/", base)
+    page = page.replace("/play-static/", base).replace("assets/market.json", "assets/market.js")
     import html
     page = page.replace("lists every game", "lists live server entries. The storefront also includes the curated catalog.").replace(
         "Report a problem</button>", "Report on GitHub (public)</button>")
@@ -1034,6 +1106,9 @@ def build_storefront(destination: Path, revision: str) -> None:
 if __name__ == "__main__":
     import sys
 
+    if sys.argv[1:2] == ["market"]:
+        build_market(Path(sys.argv[2]), Path(sys.argv[3]))
+        raise SystemExit
     if sys.argv[1:2] == ["storefront"]:
         build_storefront(Path(sys.argv[2]), sys.argv[3])
         raise SystemExit

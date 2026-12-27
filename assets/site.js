@@ -68,6 +68,72 @@ function spotlight() {
   $$('[data-feature]').forEach((b,i) => b.onclick = () => render(picks[i]));
   render(picks.find(g => g.id === featuredId) || picks[0]);
 }
+// The independent project directory never enters launch, export or publishing flows.
+let directory;
+function browse(rows) {
+  const panel = $('#directory');
+  if (!panel) return;
+  const curated = games.filter(g => g.type !== 'app' && g.github_url).map(g =>
+    [g.title, 'Curated', g.license || 'See project', g.github_url,
+      runs(g).map(k => ({browser:'Web',mac:'macOS'}[k] || RUNS[k] || k)).join(', '), KINDS[kind(g)] || '', '', '', g.id]);
+  rows = rows.concat(curated);
+  const count = rows.length.toLocaleString('en-US');
+  const select = (name, values) => `<select aria-label="${name}"><option value="">All ${name}</option>${values.map(v => `<option>${esc(v)}</option>`).join('')}</select>`;
+  panel.innerHTML = `<div class="find-top"><h2>Game market <span>${count}</span></h2>
+    <a href="#shelf" id="skip-market">Jump to curated picks ↓</a></div>
+    <p>Explore open-source projects. Some are unfinished or need original game files. Check each project’s code and asset licences before use.</p>
+    <div class="filters"><input type="search" aria-label="Search projects" placeholder="Search by game, genre or licence">
+    ${select('platforms', ['Windows','Linux','macOS','Android','iOS','Web'])}
+    ${select('licences', [...new Set(rows.map(r => r[2]))].sort())}
+    ${select('catalogs', [...new Set(rows.map(r => r[1]))].sort())}</div>
+    <div class="pages"><span role="status"></span><button class="btn" disabled>Previous</button><button class="btn">Next</button></div>
+    <div class="projects"></div>
+    <details><summary>Sources and licensing</summary>Filtered, normalized and deduplicated data from
+    <a href="https://github.com/Trilarion/opensourcegames">OSGL</a>,
+    <a href="https://f-droid.org/">F-Droid</a>,
+    <a href="https://flathub.org/">Flathub</a> and
+    <a href="https://github.com/opengaming/osgameclones">OSGameClones</a>
+    © 2011–2016 Vsevolod Solovyov, Alexander Solovyov and other contributors
+    (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Licences are reported by the catalogs. Availability may change.</details>`;
+  $('#skip-market').onclick = e => { e.preventDefault(); $('#shelf').scrollIntoView(); };
+  const [query, platform, licence, provider] = $$('.filters input,.filters select', panel);
+  const [prev, next] = $$('.pages button', panel);
+  const index = rows.map(row => row.join(' ').toLowerCase());
+  let start = 0;
+  const size = 8;
+  function refresh() {
+    const words = query.value.toLowerCase().trim().split(/\s+/);
+    const found = rows.filter((row, i) => (!provider.value || provider.value === row[1])
+      && (!licence.value || licence.value === row[2])
+      && (!platform.value || row[4].split(', ').includes(platform.value))
+      && words.every(w => index[i].includes(w)));
+    const link = (href, label) => `<a href="${url(href)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+    $('.projects', panel).innerHTML = found.slice(start, start + size).map(([title, catalog, lic, href, platforms, genre, status, install, id]) =>
+      `<article><div><small>${esc(catalog)} · ${esc(lic)}</small><h3>${esc(title)}</h3>
+      <p>${esc([genre, platforms, status].filter(Boolean).join(' · '))}</p></div>
+      <div>${link(href, catalog === 'Flathub' ? 'Get on Flathub' : 'Source')}${id ? `<button class="link" data-open="${esc(id)}">Details</button>` : ''}${install ? link(install, 'Install') : ''}</div></article>`).join('');
+    $('.pages span', panel).textContent = found.length ? `${start + 1}–${Math.min(start + size, found.length)} of ${found.length.toLocaleString('en-US')}` : 'No matches. Try fewer filters.';
+    prev.disabled = start === 0;
+    next.disabled = start + size >= found.length;
+  }
+  prev.onclick = () => { start -= size; refresh(); };
+  next.onclick = () => { start += size; refresh(); };
+  $('.filters', panel).oninput = () => { start = 0; refresh(); };
+  refresh();
+}
+function loadDirectory() {
+  directory ??= fetch($('[data-directory]').dataset.directory, {signal: AbortSignal.timeout(12000)})
+    .then(r => { if (!r.ok) throw Error(); return r.json(); });
+  directory.then(browse).catch(() => {
+    directory = null;
+    const panel = $('#directory');
+    if (panel) {
+      panel.innerHTML = 'The project directory is unavailable. <button class="btn">Retry</button>';
+      $('button', panel).onclick = loadDirectory;
+    }
+  });
+}
+
 function market() {
   const g = games.find((x) => x.featured) || games[0];
   if (!g) { $('#root').innerHTML = '<div class="page"><h1>The game list did not load</h1><p class="intro">Check your connection, then try again.</p><button class="btn go" onclick="location.reload()">Try again</button></div>'; return; }
@@ -79,7 +145,8 @@ function market() {
     <div id="spot" aria-live="polite"></div>
     <div class="reel" role="group" aria-label="Choose a featured game"></div>
   </section>
-  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Explore <span id="count" role="status"></span></h2>
+  <section id="directory" aria-label="Game market">Loading the project directory…</section>
+  <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Curated picks <span id="count" role="status"></span></h2>
       <input type="search" id="q" placeholder="Search games, apps and creators" aria-label="Search games, apps and creators" value="${esc(f.q)}">
       <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Playing together">${opt('friends', 'Together with friends')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
       <select id="sort" aria-label="Order">${[['featured', 'Featured first'], ['az', 'A to Z']].map(([k, v]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -91,6 +158,7 @@ function market() {
   <div id="music"></div>`;
   renderMusic();
   spotlight();
+  loadDirectory();
   list();
   $('#q').oninput = (e) => { f.q = e.target.value; list(); };
   $('#on').onchange = (e) => { f.on = e.target.value; list(); };
