@@ -996,6 +996,9 @@ def build_storefront(destination: Path, revision: str) -> None:
         if "<head>" not in page:
             raise ValueError(f"No document head in {gid}")
         page = page.replace("<head>", f'<head><base href="{base}{game_path}">', 1)
+        # Browsers may preload relative script and style links before applying the frame base.
+        page = re.sub(r'(src|href)="(?:[.]/)?(?!/|[a-z]+:)([^"]+)"',
+                      lambda match: f'{match[1]}="{base}{game_path}{match[2]}"', page)
         launchers[gid] = page.replace("/play-static/assets/", base + "assets/")
         g["play_url"] = "https://play.ce-net.com/?launch=" + gid
 
