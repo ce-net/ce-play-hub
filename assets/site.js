@@ -315,21 +315,82 @@ function publish() {
   };
 }
 
-/* ideas & live system chat */
-const IDEA_GAMES = { 'new-game': 'Brand New Game', emberwild: 'Emberwild', 'the-dungeon': 'The Dungeon', spacegame: 'Spacegame', everbrick: 'Everbrick', replicate: 'Replicate', 'voxel-seas': 'Voxel Seas', harmony: 'Music / Sounds' };
+/* Game Room — Dreams, Origins, Writing & Live System Chat */
+const IDEA_GAMES = { 'new-game': 'Brand New Game', spacegame: 'Spacegame', ridgeworks: 'Ridgeworks (Islands Factory)', emberwild: 'Emberwild', everbrick: 'Everbrick (Lego Game)', 'the-dungeon': 'The Dungeon', replicate: 'Replicate', 'voxel-seas': 'Voxel Seas', harmony: 'Music / Sounds' };
 const IDEA_STAGES = { idea: 'New Idea', concepting: 'Concepting', building: 'Building', playable: 'Playable!' };
+const DREAM_ORIGINS = [
+  {
+    id: 'spacegame', tag: 'Dream & Story · 2026-11-14', title: 'Spacegame — Living Alien Moon to Interstellar Fleet',
+    quote: 'its a massive scale rpg where you build ships and factories like factory but on a planetary scale and start on a alien planet... once you reach space it plasy top down and u mine asteroids, setup mining platforms and orbital debots and supply chains between planets completely automatically building new ships in your fleet.',
+    cite: 'Leif Rydenfalk, Spacegame LeifSays.md (verbatim)',
+    summary: 'Earth sent prisoners to a neighbouring star system to do research — and it went wrong. You wake inside a torn wreck without your exosuit, haul out the 140 kg reactor and ship gun by hand, survive underground alien hives and a hidden older civilization, automate factories from belts and builder drones to floating-balloon logistics, and launch into 1:1 orbital space over 1,000 in-game years.',
+    links: [['Play Spacegame', 'https://play.ce-net.com/?launch=spacegame']],
+    riff: 'Let us expand Leif\'s Spacegame dream — what alien ruin, orbital ship module, or hive encounter should we add next?'
+  },
+  {
+    id: 'ridgeworks', tag: 'Dream & Story · 2026-12-19', title: 'Ridgeworks — The Islands Factory Game (Leaf Clothes to Spaceships)',
+    quote: 'A survivor can fly a homemade spacecraft while still wearing a tunic woven from leaves. Everyone wakes on a beach. There are no bridges, cities or factories until someone builds them... Someone spots an iron island across the channel.',
+    cite: 'Leif Rydenfalk, Ridgeworks Vision (2026-12-19)',
+    summary: 'Wake on a beach with friends, lash driftwood into your first sailing raft, catch visible white wind ribbons across the sea to an iron island, build docks, marine wave power, blast furnaces, and trace quartz rock all the way to a working CPU and programmable robots — before launching homemade rockets to mine asteroids together.',
+    links: [['Play Voxel Seas', 'https://play.ce-net.com/play-static/games/voxel-seas/'], ['Play Replicate', 'https://play.ce-net.com/play-static/games/replicate/']],
+    riff: 'Let us brainstorm a new island biome, boat blueprint, or quartz-to-CPU factory challenge for Ridgeworks (the Islands Factory game)!'
+  },
+  {
+    id: 'emberwild', tag: 'Dream & World · 2026-11-27', title: 'Emberwild — A World Whose Story Already Happened',
+    quote: 'all birds chirps, all blocks, all music must be using this powerful phaseplant like synth... genrate music and beautiful sympohneis and piano sequences and reverb and hevenly frequencies.',
+    cite: 'Leif Rydenfalk, Emberwild & Aetherplant notes (verbatim)',
+    summary: 'You wake in a medieval dark-fantasy voxel world of 58 biomes and three realms (Overworld, Ember Realm, Void Isles) after the Hollow Warden tore the Dawn Heart from the sky. Dead colonies revive through trade, and every bird chirp, block break, and symphony is synthesized live in real time — now tuned to run fast with 120 FPS Turbo and 2009 iPad Lite.',
+    links: [['Play Emberwild', 'https://play.ce-net.com/emberwild/'], ['⚡ 120 FPS Turbo', 'https://play.ce-net.com/emberwild/?potato=1&fps=120'], ['📱 2009 iPad Lite', 'https://play.ce-net.com/emberwild/dist/lite.html']],
+    riff: 'Let us invent a new Emberwild realm secret, boss, or procedural synth sound for the Overworld or Void Isles!'
+  },
+  {
+    id: 'everbrick', tag: 'Dream & Sandbox · 2026-12-24', title: 'Everbrick — The Lego Game (Open World of Loose Bricks)',
+    quote: 'An open world made of loose bricks... 21 original kit designs — the last argument of a part is what a child would say it is for. Vehicles only do what their surviving parts can do.',
+    cite: 'Everbrick (originally Clutchlands), README & rules',
+    summary: 'Every street, roof, car, and tower in eight regions is built from loose physical bricks. Pull the world apart, snap bricks together on a workbench into wheeled haulers, hover rigs, winged flyers, or cannons, and the engine automatically figures out what your creation can do from the surviving parts — while quirky townsfolk run their own rumours and feuds.',
+    links: [['Play Everbrick', 'https://play.ce-net.com/?launch=everbrick']],
+    riff: 'Let us design a crazy new brick kit, vehicle part, or town feud for Everbrick (the Lego game)!'
+  },
+  {
+    id: 'the-dungeon', tag: 'Actual Dream · 2026-12-22', title: 'The Dungeon — The Christmas Family Water-Slide Dream',
+    quote: 'I had a dream. I played a game with my family. It was like doom. It was level based and a dungeon. Theres monsters and bosses and cool ass rooms with epic bossfights. Water and lava flowing down which you ride along like a water slide down and down into the dungeon... Do you know what a dream feels like? THAT is the vibe.',
+    cite: 'Leif Rydenfalk, the-dungeon/DREAM.md (verbatim)',
+    summary: 'Literally dreamed word-for-word before it was built for Christmas: claustrophobic white-tile Poolrooms, rushing water slides vs a lower lava slide you must not jump into, no map, a hidden loot stash in the elevator, a giant black-and-purple alien boss arena with two stars and a central staircase, doors that suddenly open onto kilometres-wide valleys, and rooms that are never the same twice.',
+    links: [['Play The Dungeon (Co-op)', 'https://play.ce-net.com/play-api/dungeon/']],
+    riff: 'Let us invent a new surreal dream room, water-slide trap, or boss arena for The Dungeon!'
+  },
+  {
+    id: 'origin', tag: 'Personal Blog & Writing · What Started It All', title: 'Age 11, Shenzhen Staircase Letter & The Dream Manifesto',
+    origin: true,
+    quote: 'When I was eleven I was thinking about simulating reality and what would happen if you perfectly simulated reality - could you modify something in the simulation and it would happen in real life? ... Someone will define the next million years. It should be everyone.',
+    cite: 'Leif Rydenfalk, rydenfalk.com/writing/ & Shenzhen Letter (2026-09-14, verbatim)',
+    summary: 'Every game and tool here comes from the same thread in Leif\'s personal writing: simulating reality before cutting metal (Twinton), connecting every computer into one open OS everyone shares (ce-net), building an open intelligence named Alice, and turning life into an open game where any kid or creator can build their wildest dreams.',
+    links: [['Read Personal Writing', 'https://rydenfalk.com/writing/'], ['rydenfalk.com', 'https://rydenfalk.com/']],
+    riff: 'I just read Leif\'s personal writing and dreams — let us invent a brand-new game concept that connects simulating reality with playing together!'
+  }
+];
 function relAgo(sec) {
   const d = Math.floor(Date.now() / 1000) - (sec || 0);
   return d < 60 ? 'just now' : d < 3600 ? Math.floor(d / 60) + 'm ago' : d < 86400 ? Math.floor(d / 3600) + 'h ago' : Math.floor(d / 86400) + 'd ago';
 }
 let ideasTimer = null;
-function ideas() {
+function gameRoom() {
   clearInterval(ideasTimer);
   const savedName = (() => { try { return localStorage.getItem('ce-play-name') || ''; } catch { return ''; } })();
   const gameOpts = Object.entries(IDEA_GAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  const dreamCards = DREAM_ORIGINS.map((d) => `<article class="dcard${d.origin ? ' origin' : ''}">
+    <div class="dtag">${esc(d.tag)}</div>
+    <h3>${esc(d.title)}</h3>
+    <blockquote>“${esc(d.quote)}”<cite>— ${esc(d.cite)}</cite></blockquote>
+    <p>${esc(d.summary)}</p>
+    <div class="dacts">
+      ${d.links.map(([lbl, href], idx) => `<a class="btn${idx === 0 ? ' go' : ''}" href="${esc(href)}"${href.startsWith('https://rydenfalk.com') ? ' target="_blank" rel="noopener"' : ''}>${esc(lbl)}</a>`).join('')}
+      <button type="button" class="btn" data-driff="${esc(d.riff)}">Riff with System</button>
+    </div>
+  </article>`).join('');
   $('#root').innerHTML = `<div class="page">
-    <h1>Ideas &amp; Live System Chat</h1>
-    <p class="intro">Talk directly to the CE-Net Game Studio System, sketch game concepts, drop co-op codes, and vote on what we build next — open to everyone on play.ce-net.com.</p>
+    <h1>Game Room · Dreams, Ideas &amp; Live System Chat</h1>
+    <p class="intro">Every game here started as one of Leif’s real dreams or notes. Read the origin stories and personal writing below, jump straight into any game, draw concept sketches, or talk live with the CE-Net System — open to everyone at <code>play.ce-net.com/game-room</code>.</p>
 
     <section class="ideas-chat" aria-labelledby="sysChatH">
       <div class="ideas-head">
@@ -340,10 +401,11 @@ function ideas() {
         <label class="ideas-name"><span>Your name</span><input id="cAuthor" maxlength="32" placeholder="Player" value="${esc(savedName)}"></label>
       </div>
       <div class="ideas-chips" id="cChips">
-        <button type="button" data-prompt="I want to design a crazy new boss for Emberwild! Help me invent its attacks, arena, and loot.">Design an Emberwild Boss</button>
-        <button type="button" data-prompt="Let us invent a brand new game from scratch! Ask me 3 fun questions to build the concept.">Invent a New Game</button>
-        <button type="button" data-prompt="I have an idea for a super fun weapon or superpower we should add. Let us brainstorm!">New Weapon / Power</button>
-        <button type="button" data-prompt="Which game on play.ce-net.com should we play right now and what challenge should we try?">Pick a Game to Play</button>
+        <button type="button" data-prompt="I want to design a crazy new boss for Emberwild! Help me invent its attacks, arena, and loot.">Emberwild Boss</button>
+        <button type="button" data-prompt="Let us invent a new island factory chain or boat for Ridgeworks (Leaf clothes to spaceships)!">Islands Factory Idea</button>
+        <button type="button" data-prompt="I want to add a wild alien ruin or modular ship to Spacegame! Help me design it.">Spacegame Ship / Ruin</button>
+        <button type="button" data-prompt="Let us design a crazy loose-brick machine or town quest for Everbrick (the Lego game)!">Everbrick Lego Machine</button>
+        <button type="button" data-prompt="Let us invent a surreal new water-slide room or hidden loot secret for The Dungeon!">The Dungeon Dream Room</button>
       </div>
       <div id="chatLog" class="chat-log" aria-live="polite"><p class="muted">Loading live conversation…</p></div>
 
@@ -365,7 +427,7 @@ function ideas() {
       </div>
 
       <form id="chatForm">
-        <textarea id="cInput" rows="2" maxlength="1500" placeholder="Pitch a game idea, boss, weapon, world, or ask the System anything…"></textarea>
+        <textarea id="cInput" rows="2" maxlength="1500" placeholder="Pitch a game idea, dream, boss, weapon, world, or ask the System anything…"></textarea>
         <div class="chat-bar">
           <div>
             <button type="button" class="btn" id="btnSketch" style="min-height:40px;padding:7px 13px;font-size:14px">Draw Sketch</button>
@@ -385,8 +447,16 @@ function ideas() {
         <a class="btn" href="https://play.ce-net.com/play-api/dungeon/">The Dungeon (Co-op)</a>
         <a class="btn" href="https://play.ce-net.com/?launch=spacegame">Spacegame</a>
         <a class="btn" href="https://play.ce-net.com/?launch=everbrick">Everbrick</a>
+        <a class="btn" href="https://play.ce-net.com/play-static/games/voxel-seas/">Voxel Seas</a>
+        <a class="btn" href="https://play.ce-net.com/play-static/games/replicate/">Replicate</a>
         <a class="btn" href="https://music.ce-net.com/">♫ Harmony</a>
       </div>
+    </section>
+
+    <section class="part" aria-labelledby="dreamsH">
+      <h2 id="dreamsH">The Dreams &amp; Personal Writing That Started Every Game</h2>
+      <p>Spacegame, Ridgeworks (the Islands Factory game), Emberwild, Everbrick (the Lego game), and The Dungeon all came from real dreams Leif wrote down — rooted in his personal writing at <a href="https://rydenfalk.com/writing/" target="_blank" rel="noopener">rydenfalk.com/writing</a>.</p>
+      <div class="dreams-grid" id="dreamOrigins">${dreamCards}</div>
     </section>
 
     <section class="part split">
@@ -518,6 +588,7 @@ function ideas() {
   $('#chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(null); };
   $('#cInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(null); } };
   $('#cChips').onclick = (e) => { const b = e.target.closest('[data-prompt]'); if (b) sendChat(b.dataset.prompt); };
+  $('#dreamOrigins').onclick = (e) => { const b = e.target.closest('[data-driff]'); if (b) { $('#cInput').value = b.dataset.driff; $('#cInput').focus(); scrollTo(0, 0); } };
   $('#ideaForm').onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); syncName(d.author);
     const say = $('#iSay'); say.className = 'say'; say.textContent = 'Saving…';
@@ -551,12 +622,14 @@ function ideas() {
   $('#iFiltGame').onchange = $('#iFiltStage').onchange = drawIdeas;
   $('#iRefresh').onclick = refreshIdeas;
   refreshIdeas();
-  ideasTimer = setInterval(() => { if (view === 'ideas' && !sending) refreshIdeas(); else if (view !== 'ideas') clearInterval(ideasTimer); }, 25000);
+  ideasTimer = setInterval(() => { if (view === 'game-room' && !sending) refreshIdeas(); else if (view !== 'game-room') clearInterval(ideasTimer); }, 25000);
 }
 
 /* moving around */
-const VIEWS = { market, ideas, build, export: exporter, publish };
+const VIEWS = { market, 'game-room': gameRoom, build, export: exporter, publish };
+const VIEW_ALIAS = { ideas: 'game-room', gameroom: 'game-room' };
 function show(v, push = true) {
+  v = VIEW_ALIAS[v] || v;
   view = Object.hasOwn(VIEWS, v) ? v : 'market';
   $$('.tabs [data-view]').forEach((b) => b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (push) history.pushState(null, '', view === 'market' ? '/' : `/#${view}`);
