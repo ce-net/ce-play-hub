@@ -43,8 +43,9 @@
   },
   {
    "id": "the-dungeon",
+   "version": "0.2.0",
    "title": "The Dungeon",
-   "tagline": "A drowned dungeon of white tile and cold water, with no map.",
+   "tagline": "A drowned Poolrooms dungeon of white tile, water slides, and no map — solo or 6-digit co-op in Dream and Nightmare modes.",
    "category": "action",
    "featured": false,
    "author": "Leif Rydenfalk, ce-net",
@@ -60,7 +61,7 @@
    ],
    "friends": true,
    "kit": true,
-   "note": "",
+   "note": "1-click solo start or 6-digit co-op. Plays on desktop, Safari/iPad, phones, and Switch/gamepads. Press Ctrl+B in-game to annotate a screenshot and send a bug report.",
    "screenshots": [
     "/play-static/screenshots/the-dungeon-1.webp",
     "/play-static/screenshots/the-dungeon-2.webp",
@@ -69,9 +70,19 @@
    ],
    "tags": [
     "shooter",
-    "co-op"
+    "co-op",
+    "solo",
+    "dungeon",
+    "poolrooms",
+    "dream",
+    "nightmare",
+    "procedural",
+    "vitruvian",
+    "harmony-audio",
+    "ipad",
+    "switch"
    ],
-   "description": "Ride the water slides down through halls that change behind your back. One person starts a game and the others join with six digits, on any screen.",
+   "description": "Ride rushing water slides down through shifting white-tile Poolrooms with no map. Jump straight in with 1-click solo start or share a 6-digit code for co-op across Dream and Nightmare modes. Features Vitruvian procedural rooms and the /complex generator, real-time Harmony spatial audio, Ctrl+B in-game screenshot bug reporting, and support for desktop, Safari/iPad, phones, and Switch controllers.",
    "price": "FREE"
   },
   {
