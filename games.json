@@ -114,6 +114,39 @@
    "price": "FREE"
   },
   {
+   "id": "ridgeworks",
+   "version": "0.1.0+808dc50",
+   "title": "Ridgeworks",
+   "tagline": "Islands factory sandbox: sail wind ribbons, build factories from quartz to CPUs, and launch homemade rockets in leaf clothes.",
+   "category": "sandbox",
+   "featured": false,
+   "author": "Leif Rydenfalk, ce-net",
+   "license": "AGPL-3.0",
+   "play_url": "https://play.ce-net.com/play-static/games/ridgeworks/",
+   "github_url": "https://github.com/Leif-Rydenfalk/ridgeworks",
+   "publishers": [
+    "web"
+   ],
+   "runs_on": [
+    "browser"
+   ],
+   "friends": true,
+   "kit": true,
+   "note": "",
+   "screenshots": [
+    "/play-static/screenshots/ridgeworks-1.webp",
+    "/play-static/screenshots/ridgeworks-2.webp"
+   ],
+   "tags": [
+    "islands",
+    "factory",
+    "boats",
+    "space"
+   ],
+   "description": "Leaf clothes to spaceships: wake on a beach, sail rafts along visible wind corridors to iron islands, build wave power, blast furnaces, and quartz-to-CPU factories, then launch homemade spacecraft into orbit.",
+   "price": "FREE"
+  },
+  {
    "id": "everbrick",
    "version": "1.0.0+73263f4",
    "title": "Everbrick",

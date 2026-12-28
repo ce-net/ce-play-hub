@@ -18,7 +18,7 @@ Object.assign(f, {multiplayer: true, on: 'browser'});
 assert.ok(matches().some(g => g.id === 'the-dungeon'));
 assert.ok(matches().every(g => g.friends && g.runs_on.includes('browser')));
 Object.assign(f, {multiplayer:false, on:'all'});
-for (const id of ['spacegame','voxel-seas','replicate','everbrick']) {
+for (const id of ['spacegame','ridgeworks','voxel-seas','replicate','everbrick']) {
   const game = games.find(g => g.id === id);
   const html = fs.readFileSync('games/'+id+'/index.html','utf8');
   const build = html.match(/data-version="([0-9a-f]{7})"/)[1];
@@ -122,7 +122,7 @@ if (process.argv.includes('--storefront')) {
     const assets = [...html.matchAll(/(?:src|href)="(\/play-static\/[^"]+)"/g)];
     assert.ok(assets.length >= 4);
     for (const [, url] of assets) assert.ok(fs.existsSync(url.replace('/play-static/', state + '/')), url);
-    assert.deepEqual(Object.keys(data.launchers).sort(), ['everbrick','replicate','spacegame','voxel-seas']);
+    assert.deepEqual(Object.keys(data.launchers).sort(), ['everbrick','replicate','ridgeworks','spacegame','voxel-seas']);
     for (const [id, page] of Object.entries(data.launchers)) {
       const version = data.catalog.find(g => g.id === id).version;
       assert.ok(page.includes('<span id="ceVersion">v' + version + '</span>'));

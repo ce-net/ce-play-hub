@@ -324,6 +324,11 @@ const DREAM_ORIGINS = [
     quote: 'its a massive scale rpg where you build ships and factories like factory but on a planetary scale and start on a alien planet... once you reach space it plasy top down and u mine asteroids, setup mining platforms and orbital debots and supply chains between planets completely automatically building new ships in your fleet.',
     cite: 'Leif Rydenfalk, Spacegame LeifSays.md (verbatim)',
     summary: 'Earth sent prisoners to a neighbouring star system to do research — and it went wrong. You wake inside a torn wreck without your exosuit, haul out the 140 kg reactor and ship gun by hand, survive underground alien hives and a hidden older civilization, automate factories from belts and builder drones to floating-balloon logistics, and launch into 1:1 orbital space over 1,000 in-game years.',
+    full: [
+      'Origin brief (Leif Rydenfalk, verbatim, 2026-11-14): "its a massive scale rpg where you build ships and factories like factory but on a planetary scale and start on a alien planet. ive written a lot of storyfor it. i want the start to play like terraria but with realistic physics and set in a dark scary alien world like avatar where you setup everything and build factories first manually and then autoamte more and more of the process tnhen once you reach space it plasy top down and u mine asteroids, setup mining platforms and orbital debots and supply chains between planets completely automatically building new ships in your fleet."',
+      'The world & lore: "its a neighboring star system where we put prisoners of earth to do research on other plaanets which is where it got messed up... aliens live in hives underground and come out when they sense more and more polution and noise... Undergroand there is not just dumb aliens and hives. there is a nother alien species which is much more progressed hten humans who has been at ware with the hive for a long long time hiding undergroand and fighting with them."',
+      'The 1,000-year endgame: "trade with earth is very slow and depends on how you act. if you give them the warp tech tehy can give yo uresults quickly.. in reality this game plays out over maybe 1000 years of in game time... humanity will die without you. all of earth wiped out if you dont play it and just let the simulation run. you have to beat humanity to save humanity by escaping and fighting the sentinels and ships occassionally coming tokill you. and at the end you can choose i you want to save earth or not."'
+    ],
     links: [['Play Spacegame', 'https://play.ce-net.com/?launch=spacegame']],
     riff: 'Let us expand Leif\'s Spacegame dream — what alien ruin, orbital ship module, or hive encounter should we add next?'
   },
@@ -332,7 +337,12 @@ const DREAM_ORIGINS = [
     quote: 'A survivor can fly a homemade spacecraft while still wearing a tunic woven from leaves. Everyone wakes on a beach. There are no bridges, cities or factories until someone builds them... Someone spots an iron island across the channel.',
     cite: 'Leif Rydenfalk, Ridgeworks Vision (2026-12-19)',
     summary: 'Wake on a beach with friends, lash driftwood into your first sailing raft, catch visible white wind ribbons across the sea to an iron island, build docks, marine wave power, blast furnaces, and trace quartz rock all the way to a working CPU and programmable robots — before launching homemade rockets to mine asteroids together.',
-    links: [['Play Voxel Seas', 'https://play.ce-net.com/play-static/games/voxel-seas/'], ['Play Replicate', 'https://play.ce-net.com/play-static/games/replicate/']],
+    full: [
+      'Leaf clothes to spaceships (Leif\'s direction, 19 December 2026): "A survivor can fly a homemade spacecraft while still wearing a tunic woven from leaves. That image captures the game. Keep the stakes understandable and the action child-friendly. People get rescued, broken vehicles can be repaired, and a defeat gives friends a reason to help."',
+      'The first afternoon: "Everyone wakes on a beach. There are no bridges, cities or factories until someone builds them. A few friends collect driftwood while another fishes. There is enough timber for a sailing raft or a shelter. Which should come first? Someone spots an iron island across the channel. A crew sets sail, gets caught heading into the wind, and finds a faster course back. Now a second boat and a dock make sense."',
+      'From islands to microchips and orbit: Trace quartz rock through silicon purification, crystal growth, wafer cutting, circuit fabrication, and packaging to build a real CPU for a programmable robot — then weld a spacecraft from blocks, orbit Juniper, and mine shared asteroids with friends.'
+    ],
+    links: [['Play Ridgeworks', 'https://play.ce-net.com/?launch=ridgeworks'], ['Play Voxel Seas', 'https://play.ce-net.com/?launch=voxel-seas'], ['Play Replicate', 'https://play.ce-net.com/?launch=replicate']],
     riff: 'Let us brainstorm a new island biome, boat blueprint, or quartz-to-CPU factory challenge for Ridgeworks (the Islands Factory game)!'
   },
   {
@@ -340,6 +350,11 @@ const DREAM_ORIGINS = [
     quote: 'all birds chirps, all blocks, all music must be using this powerful phaseplant like synth... genrate music and beautiful sympohneis and piano sequences and reverb and hevenly frequencies.',
     cite: 'Leif Rydenfalk, Emberwild & Aetherplant notes (verbatim)',
     summary: 'You wake in a medieval dark-fantasy voxel world of 58 biomes and three realms (Overworld, Ember Realm, Void Isles) after the Hollow Warden tore the Dawn Heart from the sky. Dead colonies revive through trade, and every bird chirp, block break, and symphony is synthesized live in real time — now tuned to run fast with 120 FPS Turbo and 2009 iPad Lite.',
+    full: [
+      'The First Tablet (Emberwild — The Fading Dawn): "Kindler, you wake because the sun is dying. Once the Dawn Heart burned at the center of the sky. The Keepers of Lumen tended it, and the world was warm. Then the Hollow Warden came out of the Void Isles, a thing made of the silence between stars. It tore the Heart from the sky and carried it home."',
+      'Real-time procedural sound & music (Leif, verbatim, 2026-11-27): "I want a synth and sound genration for it... make it highly optimized so it can run in real tiem and be parametric adn it should drive a mayority of the sounds in the game in real time. all birds chirps, all blocks, all music must be using this powerful phaseplant like synth... genrate music and beautiful sympohneis and piano sequences and reverb and hevenly frequencies."',
+      'Built for every device: Full 3D WebGL2 across 58 biomes and three realms, plus 120 FPS Potato Turbo mode (`?potato=1&fps=120`) and a pure-ES5 Canvas 2D software raycaster (`dist/lite.html`) so even a 2009 iPad or old phone can play smoothly.'
+    ],
     links: [['Play Emberwild', 'https://play.ce-net.com/emberwild/'], ['⚡ 120 FPS Turbo', 'https://play.ce-net.com/emberwild/?potato=1&fps=120'], ['📱 2009 iPad Lite', 'https://play.ce-net.com/emberwild/dist/lite.html']],
     riff: 'Let us invent a new Emberwild realm secret, boss, or procedural synth sound for the Overworld or Void Isles!'
   },
@@ -348,6 +363,11 @@ const DREAM_ORIGINS = [
     quote: 'An open world made of loose bricks... 21 original kit designs — the last argument of a part is what a child would say it is for. Vehicles only do what their surviving parts can do.',
     cite: 'Everbrick (originally Clutchlands), README & rules',
     summary: 'Every street, roof, car, and tower in eight regions is built from loose physical bricks. Pull the world apart, snap bricks together on a workbench into wheeled haulers, hover rigs, winged flyers, or cannons, and the engine automatically figures out what your creation can do from the surviving parts — while quirky townsfolk run their own rumours and feuds.',
+    full: [
+      'Originally built as Clutchlands on 24 December 2026 and renamed Everbrick: an entire open world where streets, buildings, vehicles, and towns are made of loose physical bricks.',
+      'How the rules engine works: Every part in the 21 original kits carries what a child would say it is for (wheel, cargo, hover, light, gun, armor, drill, oxygen, engine, wing, shield, power). Snap anything together on the workbench and the game judges your creation from its surviving parts — if your wing gets knocked off, it flies like a brick with one wing!',
+      'Living brick towns: Residents across eight regions (city, keep, isles, dust, orbit, grow, frost, ember) have jobs, traits, rumours, and feuds with gangs like the Prybar Gang and the Loose Studs.'
+    ],
     links: [['Play Everbrick', 'https://play.ce-net.com/?launch=everbrick']],
     riff: 'Let us design a crazy new brick kit, vehicle part, or town feud for Everbrick (the Lego game)!'
   },
@@ -356,6 +376,12 @@ const DREAM_ORIGINS = [
     quote: 'I had a dream. I played a game with my family. It was like doom. It was level based and a dungeon. Theres monsters and bosses and cool ass rooms with epic bossfights. Water and lava flowing down which you ride along like a water slide down and down into the dungeon... Do you know what a dream feels like? THAT is the vibe.',
     cite: 'Leif Rydenfalk, the-dungeon/DREAM.md (verbatim)',
     summary: 'Literally dreamed word-for-word before it was built for Christmas: claustrophobic white-tile Poolrooms, rushing water slides vs a lower lava slide you must not jump into, no map, a hidden loot stash in the elevator, a giant black-and-purple alien boss arena with two stars and a central staircase, doors that suddenly open onto kilometres-wide valleys, and rooms that are never the same twice.',
+    full: [
+      'Leif\'s dream log, verbatim (2026-12-22): "I had a dream. I played a game with my family. It was like doom. It was level based and a dungeon. Theres monsters and bosses and cool ass rooms with epic bossfights. Water and lava flowing down which you ride along like a water slide down and down into the dungeon."',
+      '"There was no map and if you picked the wrong turn or corridor in the dungeon you might have gone to a boss way harder than you can manage (but theres more loot there)... The game was very fun to play with my family (in my dreams) at least with all of the complex but claustrophobic rooms (the whole game is claustrophobic) with puzzles and hidden loot stashes like one i found in the elevator."',
+      '"The final level you get to go outside and up above the water which is powering the whole place (its underwater powered by seawater flowing through the dungeon). In the final level you find a huge elevator which takes you up. It only goes up once so you all better be there."',
+      'Dream architecture rules: "Do you know what a dream feels like? THAT is the vibe." White tile Poolrooms, rushing slides, a giant black-and-purple alien boss room with two stars and a central staircase, doors in ordinary walls that suddenly open onto kilometres-wide valleys and bridges above the clouds — and rooms that are never the same twice.'
+    ],
     links: [['Play The Dungeon (Co-op)', 'https://play.ce-net.com/play-api/dungeon/']],
     riff: 'Let us invent a new surreal dream room, water-slide trap, or boss arena for The Dungeon!'
   },
@@ -365,6 +391,11 @@ const DREAM_ORIGINS = [
     quote: 'When I was eleven I was thinking about simulating reality and what would happen if you perfectly simulated reality - could you modify something in the simulation and it would happen in real life? ... Someone will define the next million years. It should be everyone.',
     cite: 'Leif Rydenfalk, rydenfalk.com/writing/ & Shenzhen Letter (2026-09-14, verbatim)',
     summary: 'Every game and tool here comes from the same thread in Leif\'s personal writing: simulating reality before cutting metal (Twinton), connecting every computer into one open OS everyone shares (ce-net), building an open intelligence named Alice, and turning life into an open game where any kid or creator can build their wildest dreams.',
+    full: [
+      'The question at age eleven (written on a staircase in Shenzhen, 2026-09-14, verbatim): "When I was eleven I was thinking about simulating reality and what would happen if you perfectly simulated reality - could you modify something in the simulation and it would happen in real life? Over time I realized it would be too computationally expensive and you cannot 1:1 simulate reality within itself... So the next step would be digital twins connecting everything together in a distributed operating system."',
+      'Why open alternatives matter (2026-09-14, verbatim): "I\'m motivated by the thought that someone will define the next million years of human history and I don\'t want it to be greedy coorporations... I\'m motivated by my childhood dream of simulating reality and creating a superintelligence I named \'Alice\' as in artificial life in ce... I want the world to be how it was when I was little because those where the happiest years."',
+      'The Dream Manifesto (2026-12-02, verbatim): "Everyone builds their dreams. And achieves their wildest ambitions. I NEED to see what beauty we create of this world! ... we make a game out of life. We turn life into the easiest of tycoon simulators... we will have dreams and simulations and games of reality."'
+    ],
     links: [['Read Personal Writing', 'https://rydenfalk.com/writing/'], ['rydenfalk.com', 'https://rydenfalk.com/']],
     riff: 'I just read Leif\'s personal writing and dreams — let us invent a brand-new game concept that connects simulating reality with playing together!'
   }
@@ -385,6 +416,7 @@ function gameRoom() {
     <p>${esc(d.summary)}</p>
     <div class="dacts">
       ${d.links.map(([lbl, href], idx) => `<a class="btn${idx === 0 ? ' go' : ''}" href="${esc(href)}"${href.startsWith('https://rydenfalk.com') ? ' target="_blank" rel="noopener"' : ''}>${esc(lbl)}</a>`).join('')}
+      <button type="button" class="btn" data-dread="${esc(d.id)}">Read Full Story</button>
       <button type="button" class="btn" data-driff="${esc(d.riff)}">Riff with System</button>
     </div>
   </article>`).join('');
@@ -446,9 +478,10 @@ function gameRoom() {
         <a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 Emberwild 2009 iPad Lite</a>
         <a class="btn" href="https://play.ce-net.com/play-api/dungeon/">The Dungeon (Co-op)</a>
         <a class="btn" href="https://play.ce-net.com/?launch=spacegame">Spacegame</a>
+        <a class="btn" href="https://play.ce-net.com/?launch=ridgeworks">🏝️ Ridgeworks</a>
         <a class="btn" href="https://play.ce-net.com/?launch=everbrick">Everbrick</a>
-        <a class="btn" href="https://play.ce-net.com/play-static/games/voxel-seas/">Voxel Seas</a>
-        <a class="btn" href="https://play.ce-net.com/play-static/games/replicate/">Replicate</a>
+        <a class="btn" href="https://play.ce-net.com/?launch=voxel-seas">Voxel Seas</a>
+        <a class="btn" href="https://play.ce-net.com/?launch=replicate">Replicate</a>
         <a class="btn" href="https://music.ce-net.com/">♫ Harmony</a>
       </div>
     </section>
@@ -588,7 +621,20 @@ function gameRoom() {
   $('#chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(null); };
   $('#cInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(null); } };
   $('#cChips').onclick = (e) => { const b = e.target.closest('[data-prompt]'); if (b) sendChat(b.dataset.prompt); };
-  $('#dreamOrigins').onclick = (e) => { const b = e.target.closest('[data-driff]'); if (b) { $('#cInput').value = b.dataset.driff; $('#cInput').focus(); scrollTo(0, 0); } };
+  $('#dreamOrigins').onclick = (e) => {
+    const rb = e.target.closest('[data-dread]');
+    if (rb) {
+      const d = DREAM_ORIGINS.find((x) => x.id === rb.dataset.dread);
+      if (!d) return;
+      const sh = $('#sheet');
+      sh.innerHTML = `<button class="x" data-close aria-label="Close">×</button><div class="sheet-body" style="max-width:68ch"><div class="dtag" style="color:var(--sun);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em">${esc(d.tag)}</div><h2 style="margin:6px 0 12px">${esc(d.title)}</h2>${(d.full || [d.summary]).map((p) => `<p style="color:var(--ink);line-height:1.6;margin:0 0 12px">${esc(p)}</p>`).join('')}<div class="btns" style="margin-top:16px">${d.links.map(([lbl, href], idx) => `<a class="btn${idx === 0 ? ' go' : ''}" href="${esc(href)}"${href.startsWith('https://rydenfalk.com') ? ' target="_blank" rel="noopener"' : ''}>${esc(lbl)}</a>`).join('')}<button type="button" class="btn" id="shRiff">Brainstorm with System</button></div></div>`;
+      $('#shRiff', sh).onclick = () => { sh.close(); $('#cInput').value = d.riff; $('#cInput').focus(); scrollTo(0, 0); };
+      sh.showModal();
+      return;
+    }
+    const b = e.target.closest('[data-driff]');
+    if (b) { $('#cInput').value = b.dataset.driff; $('#cInput').focus(); scrollTo(0, 0); }
+  };
   $('#ideaForm').onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); syncName(d.author);
     const say = $('#iSay'); say.className = 'say'; say.textContent = 'Saving…';

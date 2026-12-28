@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-version="808dc50">
+<head>
+<meta name="game-version" content="0.1.0+808dc50">
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Ridgeworks • Archipelago</title>
+<style>
+*{box-sizing:border-box;user-select:none}body{margin:0;overflow:hidden;color:#fffdf0;font:15px B,Arial;background:#94caca;--gold:#ffbc48;--ink:#172427}canvas{display:block;touch-action:none}header,aside,footer,#info,#toast,#menu,#paused{position:fixed}header{top:20px;left:24px;right:24px;display:flex;align-items:center;gap:9px;pointer-events:none}
+button,.plate,aside,#info,#toast,#menu,#paused{background:#132226ef;border:1px solid #ffffff30;box-shadow:0 4px 12px #13212233,inset 0 1px #ffffff12;border-radius:9px;color:inherit}
+button{font:inherit;cursor:pointer;pointer-events:auto}button:hover,button:focus-visible{border-color:var(--gold);color:var(--gold);background:#25383b}
+h1,h2,.plate,button{display:flex;align-items:center;gap:10px;margin:0;font:700 21px C,sans-serif}h1{font-size:32px;letter-spacing:1px;text-shadow:0 2px 6px #17242799;margin-right:auto}svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}h1 svg{width:49px;height:43px;filter:drop-shadow(0 2px 3px #0005)}
+header button,.plate{height:44px;padding:0 14px;justify-content:center}header button{width:44px;padding:0}.plate svg,b,#info strong{color:var(--gold)}.plate svg:first-child{color:#bcd0d5}.sep{width:1px;height:20px;background:#ffffff38;margin:0 5px}
+aside{top:83px;left:24px;padding:15px 18px;width:267px;pointer-events:none}b{font:700 14px C;letter-spacing:1.8px}h2{font-size:25px;margin:3px 0 7px}p{margin:0;color:#d1dedb;line-height:1.4;font:15px/1.4 B}#progress{display:flex;justify-content:space-between;margin-top:14px;font-size:14px}#track{margin-top:7px;background:#ffffff25;border-radius:4px;overflow:hidden}#bar{height:5px;background:var(--gold)}
+footer{bottom:15px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}nav{display:flex;padding:6px;gap:5px;background:#122022eb;border-radius:13px;box-shadow:0 5px 16px #10242655;border:1px solid #ffffff42}
+nav button{position:relative;width:clamp(67px,7vw,93px);height:87px;justify-content:end;flex-direction:column;gap:0;padding:0 0 6px;font:14px B;background:#ffffff0b;box-shadow:none;border-color:#ffffff1c;border-radius:7px}nav button.active{border:2px solid var(--gold);background:linear-gradient(#ffad2a33,#ffad2a55);color:var(--gold);padding-bottom:5px}nav img{height:62px;max-width:98%;object-fit:contain}i{position:absolute;top:4px;left:6px;font:15px C;color:#dfe6e5}.active i{color:var(--gold)}
+#info{bottom:115px;left:50%;transform:translateX(-50%);padding:8px 15px;white-space:nowrap;font-size:14px}#keys{white-space:nowrap;margin-top:10px;text-shadow:0 1px 4px #122,0 1px 4px #122;font-size:13px}kbd{background:#15262adb;font:13px B;padding:2px 6px;border-radius:4px;margin:0 4px 0 12px}#toast,#paused{top:22%;left:50%;transform:translateX(-50%);padding:10px 16px}#paused{top:40%;font:26px C}#menu{top:50%;left:50%;width:min(390px,94vw);transform:translate(-50%,-50%);padding:25px;box-shadow:0 0 0 100vw #0d202670;background:#172629;max-height:95vh;overflow:auto}#menu p{margin:12px 0}#menu button{padding:7px 12px;margin-top:10px;width:100%;justify-content:center}#resume{background:var(--gold);color:#172427}
+@media(max-width:760px),(max-height:600px){header{top:8px;left:10px;right:10px;gap:5px}h1{font-size:0;gap:0}.plate,header button{padding:0 6px;font-size:17px;height:36px;gap:5px}aside{top:55px;left:10px;transform:scale(.78);transform-origin:top left}nav button{width:12.6vw;font-size:11px;height:65px}nav img{height:43px}#keys{display:none}#info{bottom:85px;font-size:12px}footer{bottom:6px}}
+</style>
+</head>
+<body>
+<header><h1><svg viewBox="0 0 50 40" style="stroke:none;fill:#ffb337"><path d="M0 35 19 2 25 12 11 35ZM16 35 32 7 49 35H38L32 24 26 35Z"/></svg>RIDGEWORKS</h1>
+<div class=plate><svg viewBox="0 0 24 24"><path d="m2 14 11-8 7 1 2 6-11 6-9-1zM2 14l8 1 10-8M10 15l1 4"/></svg><span id=steel></span><div class=sep></div><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg><span id=power></span></div>
+<button id=pause title="Pause (Space)">Ⅱ</button><button id=help title="Field guide and settings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></header>
+<aside><b id=phase></b><h2 id=goal></h2><p id=desc></p><div id=progress></div><div id=track><div id=bar></div></div></aside>
+<footer><div id=info></div><nav></nav><div id=keys><kbd>Click</kbd> Build <kbd>R</kbd> Rotate <kbd>Drag</kbd> Orbit <kbd>WASD</kbd> Pan <kbd>Scroll</kbd> Zoom <kbd>Esc</kbd> Deselect</div></footer>
+<div id=toast hidden></div><div id=paused hidden>Paused · Space to resume</div>
+<div id=menu hidden><b>RIDGEWORKS / FIELD GUIDE</b><h2>Archipelago</h2><p>Mine copper-colored deposits. Point belt arrows from the drill toward a smelter. Each delivery earns 3 steel. Pick Salvage to recover a part at full cost.</p><p>Wind turbines supply the whole grid. Add power if demand exceeds capacity. Cannons aim automatically. Protect the original smelter from drones arriving across the river.</p><p>Press 1–7 to select. Rotate with R or tap the selected part. Right drag to pan. Double-click a cannon to fire at the nearest drone. Layout and steel save between waves.</p><button id=resume>Resume</button><button id=center>Recenter camera</button><button id=quality>Shadows on</button><button id=restart>Restart valley</button></div>
+
+<style>#ceVersion{position:fixed;right:10px;bottom:8px;font:600 11px monospace;opacity:.65;pointer-events:none;z-index:9}</style>
+<span id="ceVersion">v0.1.0+808dc50</span>
+<script type="module" src="boot.js"></script>
+</body>
+</html>
