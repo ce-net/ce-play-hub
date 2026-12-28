@@ -535,7 +535,7 @@ function correctPosition(at){
  }else{eye.copy(target);vel.set(0,0,0)}
 }
 function connectedSpace(){
- if(!location.host)return
+ if(!location.host||location.protocol==='about:'||location.protocol==='file:')return
  orbitalWS=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/mp')
  orbitalWS.onmessage=e=>{
  if(typeof e.data!=='string')return
@@ -2282,13 +2282,15 @@ const scenarios=[
  {id:'diagnostics',name:'Run engineering checks',desc:'Exercise the vehicle, circuit, flight, combat, farming and logistics scenarios in an isolated save.'},
  {id:'sea-test',name:'Run campaign checks',desc:'Verify the scene, focus recovery, trackpad controls and multiplayer connection.'}]
 function fullScreen(){(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('Use the browser fullscreen control'));canvas.focus({preventScroll:true})}
-function goScenario(id){location.hash=id;location.reload()}
-let scenario=location.hash.slice(1)||(location.protocol==='file:'?'workshop':'islands')
+const isStandalone=!location.host||location.protocol==='file:'||location.protocol==='about:'
+function goScenario(id){if(isStandalone){try{sessionStorage.setItem('rw_scn',id)}catch{}}location.hash=id;location.reload()}
+let savedScn='';try{savedScn=sessionStorage.getItem('rw_scn')||''}catch{}
+let scenario=location.hash.slice(1)||savedScn||(isStandalone?'workshop':'islands')
 const campaign=['islands','sea-test'].includes(scenario)
 canvas.tabIndex=0
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();window.onblur?.()}else if($('menu').hidden)canvas.focus({preventScroll:true})})
-if(campaign&&location.protocol==='file:')goScenario('workshop')
-else if(campaign)islandRun()
+if(campaign&&isStandalone){scenario='workshop'}
+if(!isStandalone&&campaign)islandRun()
 else{
  if(['valley','test'].includes(scenario))requestAnimationFrame(frame)
  else sandbox()
@@ -2300,7 +2302,7 @@ else{
  panel=document.createElement('div');panel.id='switchboard'
  panel.style.cssText='position:fixed;top:12%;left:50%;transform:translateX(-50%);background:#142529f5;padding:18px;border-radius:12px;z-index:10;width:min(460px,95vw);max-height:80vh;overflow:auto'
  for(let a of scenarios){
- if(location.protocol==='file:'&&['islands','sea-test'].includes(a.id))continue
+ if(isStandalone&&['islands','sea-test'].includes(a.id))continue
  let b=document.createElement('button');b.textContent=a.name;b.style.cssText='padding:9px;width:100%;margin:6px 0';b.onclick=()=>goScenario(a.id);panel.append(b)}
  document.body.append(panel)
 });control('⛶',fullScreen)
