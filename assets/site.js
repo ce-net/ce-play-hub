@@ -353,9 +353,9 @@ const DREAM_ORIGINS = [
     full: [
       'The First Tablet (Emberwild — The Fading Dawn): "Kindler, you wake because the sun is dying. Once the Dawn Heart burned at the center of the sky. The Keepers of Lumen tended it, and the world was warm. Then the Hollow Warden came out of the Void Isles, a thing made of the silence between stars. It tore the Heart from the sky and carried it home."',
       'Real-time procedural sound & music (Leif, verbatim, 2026-11-27): "I want a synth and sound genration for it... make it highly optimized so it can run in real tiem and be parametric adn it should drive a mayority of the sounds in the game in real time. all birds chirps, all blocks, all music must be using this powerful phaseplant like synth... genrate music and beautiful sympohneis and piano sequences and reverb and hevenly frequencies."',
-      'Built for every device: Full 3D WebGL2 across 58 biomes and three realms, plus 120 FPS Potato Turbo mode (`?potato=1&fps=120`) and a pure-ES5 Canvas 2D software raycaster (`dist/lite.html`) so even a 2009 iPad or old phone can play smoothly.'
+      'Built for every device: Just open Play Emberwild — modern devices run Full 3D across 58 biomes, old phones auto-switch to 120 FPS Potato Turbo, and 2009 iPads without WebGL2 automatically launch our pure-ES5 Canvas 2D engine.'
     ],
-    links: [['Play Emberwild', 'https://play.ce-net.com/emberwild/'], ['⚡ 120 FPS Turbo', 'https://play.ce-net.com/emberwild/?potato=1&fps=120'], ['📱 2009 iPad Lite', 'https://play.ce-net.com/emberwild/dist/lite.html']],
+    links: [['Play Emberwild', 'https://play.ce-net.com/emberwild/'], ['⚡ Force 120 FPS Turbo', 'https://play.ce-net.com/emberwild/?potato=1&fps=120'], ['📱 Force Classic Lite', 'https://play.ce-net.com/emberwild/?lite=1']],
     riff: 'Let us invent a new Emberwild realm secret, boss, or procedural synth sound for the Overworld or Void Isles!'
   },
   {
@@ -474,8 +474,8 @@ function gameRoom() {
       </form>
       <div class="quick-play" aria-label="Jump straight into a game">
         <a class="btn go" href="https://play.ce-net.com/emberwild/">Play Emberwild</a>
-        <a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ Emberwild 120 FPS Turbo</a>
-        <a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 Emberwild 2009 iPad Lite</a>
+        <a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ 120 FPS Turbo</a>
+        <a class="btn" href="https://play.ce-net.com/emberwild/?lite=1">📱 Classic Lite</a>
         <a class="btn" href="https://play.ce-net.com/play-api/dungeon/">The Dungeon (Co-op)</a>
         <a class="btn" href="https://play.ce-net.com/?launch=spacegame">Spacegame</a>
         <a class="btn" href="https://play.ce-net.com/?launch=ridgeworks">🏝️ Ridgeworks</a>
