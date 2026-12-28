@@ -520,6 +520,7 @@ function gameRoom() {
     <section class="part">
       <div class="find-top">
         <h2>Shared Idea &amp; Concept Board</h2>
+        <input id="iFiltQ" type="search" placeholder="Search dreams &amp; ideas…" aria-label="Search ideas" style="width:min(240px,100%);min-height:42px;padding:7px 12px">
         <select id="iFiltGame" aria-label="Filter by game"><option value="all">All games</option>${gameOpts}</select>
         <select id="iFiltStage" aria-label="Filter by stage"><option value="all">All stages</option>${Object.entries(IDEA_STAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <button type="button" class="btn" id="iRefresh">Refresh</button>
@@ -569,8 +570,8 @@ function gameRoom() {
   }
   function drawIdeas() {
     const el = $('#ideaList'); if (!el) return;
-    const fg = $('#iFiltGame').value, fs = $('#iFiltStage').value;
-    const rows = stIdeas.filter((x) => (fg === 'all' || x.game === fg) && (fs === 'all' || x.status === fs));
+    const fg = $('#iFiltGame').value, fs = $('#iFiltStage').value, fq = ($('#iFiltQ')?.value || '').trim().toLowerCase();
+    const rows = stIdeas.filter((x) => (fg === 'all' || x.game === fg) && (fs === 'all' || x.status === fs) && (!fq || (x.title + ' ' + x.body + ' ' + x.author + ' ' + (IDEA_GAMES[x.game] || '')).toLowerCase().includes(fq)));
     if (!rows.length) { el.innerHTML = '<p class="muted">No ideas match yet — pitch one to the System above!</p>'; return; }
     el.innerHTML = rows.map((it) => `<article class="icard${it.hype === 'must-build' ? ' must' : ''}">
       <div class="ipills"><span class="ipill">${esc(IDEA_GAMES[it.game] || it.game)}</span><span class="ipill">${esc(it.kind)}</span><span class="ipill st-${esc(it.status)}">${esc(IDEA_STAGES[it.status] || it.status)}</span></div>
@@ -666,6 +667,7 @@ function gameRoom() {
     if ((await r.json()).ok) { inp.value = ''; refreshIdeas(); }
   };
   $('#iFiltGame').onchange = $('#iFiltStage').onchange = drawIdeas;
+  if ($('#iFiltQ')) $('#iFiltQ').oninput = drawIdeas;
   $('#iRefresh').onclick = refreshIdeas;
   refreshIdeas();
   ideasTimer = setInterval(() => { if (view === 'game-room' && !sending) refreshIdeas(); else if (view !== 'game-room') clearInterval(ideasTimer); }, 25000);
