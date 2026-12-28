@@ -76,6 +76,7 @@
   },
   {
    "id": "spacegame",
+   "version": "1.0.0+092a8bd",
    "title": "Spacegame",
    "tagline": "You crash on a living moon. Survive, dig, build a rocket and leave.",
    "category": "adventure",
@@ -114,6 +115,7 @@
   },
   {
    "id": "everbrick",
+   "version": "1.0.0+73263f4",
    "title": "Everbrick",
    "tagline": "A whole world made of loose bricks. Pull it apart and build a machine out of it.",
    "category": "sandbox",
@@ -257,6 +259,7 @@
   },
   {
    "id": "replicate",
+   "version": "1.0.0+f2bf693",
    "title": "Replicate",
    "tagline": "You are one small robot arm. Build a copy of yourself, then cover a planet.",
    "category": "strategy",
@@ -945,6 +948,7 @@
   },
   {
    "id": "voxel-seas",
+   "version": "1.0.0+e0176e9",
    "title": "Voxel Seas",
    "tagline": "An early experiment: fly around a small boat on an open sea.",
    "category": "sandbox",

@@ -7,10 +7,24 @@ new vm.Script(source);
 const {games} = JSON.parse(fs.readFileSync('games.json','utf8'));
 const context = {matchMedia: () => ({matches: false}), catalog: games};
 vm.runInNewContext(source.slice(0, source.indexOf('function list()')) +
-  '\ngames = catalog; globalThis.api = {f, matches, go};', context);
+  '\ngames = catalog; globalThis.api = {f, matches, go, card, versionLabel};', context);
 const {f, matches, go} = context.api;
 assert.equal(new Set(games.map(g => g.id)).size, games.length);
 assert.equal(matches().length, games.length);
+Object.assign(f, {multiplayer: true, on: 'browser'});
+assert.ok(matches().some(g => g.id === 'the-dungeon'));
+assert.ok(matches().every(g => g.friends && g.runs_on.includes('browser')));
+Object.assign(f, {multiplayer:false, on:'all'});
+for (const id of ['spacegame','voxel-seas','replicate','everbrick']) {
+  const game = games.find(g => g.id === id);
+  const html = fs.readFileSync('games/'+id+'/index.html','utf8');
+  const build = html.match(/data-version="([0-9a-f]{7})"/)[1];
+  assert.ok(game.version.endsWith('+' + build));
+  assert.ok(html.includes('name="game-version" content="'+game.version+'"'));
+  assert.ok(context.api.card(game).includes('v'+game.version));
+}
+assert.equal(context.api.versionLabel({version:'v0.2.0'}), 'v0.2.0');
+assert.equal(context.api.versionLabel({version:'<html>'}), '');
 f.kind = 'apps';
 const apps = Array.from(matches());
 assert.ok(apps.some(g => g.id === 'harmony'));
@@ -107,6 +121,8 @@ if (process.argv.includes('--storefront')) {
     for (const [, url] of assets) assert.ok(fs.existsSync(url.replace('/play-static/', state + '/')), url);
     assert.deepEqual(Object.keys(data.launchers).sort(), ['everbrick','replicate','spacegame','voxel-seas']);
     for (const [id, page] of Object.entries(data.launchers)) {
+      const version = data.catalog.find(g => g.id === id).version;
+      assert.ok(page.includes('<span id="ceVersion">v' + version + '</span>'));
       assert.ok(page.includes('<base href="/play-static/screenshots/play-aaaaaaaaaaaa/games/' + id + '/">'));
       assert.ok(data.catalog.some(g => g.play_url === 'https://play.ce-net.com/?launch=' + id));
     }

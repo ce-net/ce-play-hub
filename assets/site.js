@@ -11,7 +11,7 @@ const STORES = { steam: 'Steam', itch: 'itch.io', epic: 'Epic Games', gog: 'GOG'
 const onPhone = matchMedia('(pointer:coarse) and (max-width:900px)').matches;
 
 let games = [], songs = [], view = 'market', kitFor = 'emberwild';
-const f = { kind: 'all', on: 'all', q: '', tag: '', sort: 'featured' };
+const f = { multiplayer: false, kind: 'all', on: 'all', q: '', tag: '', sort: 'featured' };
 const kind = (g) => OLD[g.category] || g.category;
 const runs = (g) => g.runs_on || ['browser'];
 const web = (g) => runs(g).includes('browser');
@@ -25,10 +25,15 @@ async function copy(text, what) { try { await navigator.clipboard.writeText(text
 async function save(res, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 /* games */
+function versionLabel(g) {
+  return typeof g.version === 'string' && /^[a-z0-9][a-z0-9.+_-]{0,47}$/i.test(g.version)
+    ? 'v' + g.version.replace(/^v(?=\d)/i, '') : '';
+}
 function matches() {
   const words = f.q.toLowerCase().split(/[\s_-]+/).filter(Boolean);
   return games.filter((g) => inKind(g, f.kind)
-    && (f.on === 'all' || (f.on.startsWith('store:') ? g.kit !== false && (g.publishers || []).includes(f.on.slice(6)) : f.on === 'friends' ? g.friends : runs(g).includes(f.on)))
+    && (!f.multiplayer || g.friends === true)
+    && (f.on === 'all' || (f.on.startsWith('store:') ? g.kit !== false && (g.publishers || []).includes(f.on.slice(6)) : runs(g).includes(f.on)))
     && (!f.tag || (g.tags || []).includes(f.tag))
     && words.every((word) => `${g.id} ${g.type === 'app' ? 'apps' : 'games'} ${g.title} ${g.tagline} ${g.description} ${g.author} ${(g.tags || []).join(' ')} ${KINDS[kind(g)]}`.toLowerCase().includes(word)))
     .map((g, i) => [g, i]).sort(([a, i], [b, j]) => f.sort === 'az' ? a.title.localeCompare(b.title)
@@ -37,10 +42,10 @@ function matches() {
 function card(g) {
   const s = (g.screenshots || [])[g.cover || 0];
   return `<article class="game"><button class="pic" data-open="${esc(g.id)}" aria-label="About ${esc(g.title)}">${s ? `<img src="${url(small(s))}" srcset="${url(small(s))} 640w, ${url(s)} 1280w" sizes="(max-width:760px) 100vw, (max-width:900px) 50vw, 40vw" alt="" loading="lazy">` : `<span class="noshot">${esc(g.title)}</span>`}</button>
-    <div class="row"><div><h3><button data-open="${esc(g.id)}">${esc(g.title)}</button></h3><p>${esc(g.tagline)}</p><p class="where">${esc(where(g))}</p></div>${go(g)}</div></article>`;
+    <div class="row"><div><h3><button data-open="${esc(g.id)}">${esc(g.title)}</button></h3><p>${esc(g.tagline)}</p><p class="where">${esc(where(g))}${g.friends ? ' · Multiplayer' : ''}${versionLabel(g) ? ' · '+esc(versionLabel(g)) : ''}</p></div>${go(g)}</div></article>`;
 }
 function list() {
-  const m = matches(), all = f.kind === 'all' && f.on === 'all' && !f.q && !f.tag;
+  const m = matches(), all = f.kind === 'all' && f.on === 'all' && !f.q && !f.tag && !f.multiplayer;
   $('#count').textContent = `${all ? games.length : m.length + " / " + games.length}`;
   $('#games').innerHTML = m.map(card).join('');
   $('#none').hidden = m.length > 0;
@@ -60,7 +65,7 @@ function spotlight() {
         <h1>${esc(g.title)}</h1>
         <div class="meta">${esc(KINDS[kind(g)] || kind(g))} <b>✦</b> ${esc(where(g))}${g.friends ? ' <b>✦</b> Multiplayer' : ''}</div>
         <p>${esc(g.tagline)}</p>
-        <div class="btns">${go(g)}<button class="btn" data-open="${esc(g.id)}">Game details</button></div>
+        <div class="btns">${go(g)}${g.id === 'emberwild' ? '<a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ 120 FPS Turbo</a><a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 2009 iPad Lite</a>' : ''}<button class="btn" data-open="${esc(g.id)}">Game details</button></div>
       </div>`;
     $$('[data-feature]').forEach(b => b.setAttribute('aria-pressed', b.dataset.feature === g.id));
   };
@@ -148,9 +153,9 @@ function market() {
   <section id="directory" aria-label="Game market">Loading the project directory…</section>
   <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Games and apps <span id="count" role="status"></span></h2>
       <input type="search" id="q" placeholder="Search games, apps and creators" aria-label="Search games, apps and creators" value="${esc(f.q)}">
-      <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Playing together">${opt('friends', 'Together with friends')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
+      <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
       <select id="sort" aria-label="Order">${[['featured', 'Featured first'], ['az', 'A to Z']].map(([k, v]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="kinds" role="group" aria-label="Category">${kinds.map((k) => `<button data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
+      <div class="kinds" role="group" aria-label="Game filters"><button id="multiplayer" aria-pressed="${f.multiplayer}">Multiplayer</button>${kinds.map((k) => `<button data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
       <button class="link" id="tag" hidden></button></div>
     <div id="games" class="games"></div>
     <div class="empty" id="none" hidden><p>No matches. Try fewer filters, or add the one you were looking for.</p><div class="btns"><button class="btn go" id="clear">Show everything</button><button class="btn" data-view="publish">Publish a game</button></div></div></section>
@@ -161,9 +166,14 @@ function market() {
   loadDirectory();
   list();
   $('#q').oninput = (e) => { f.q = e.target.value; list(); };
+  $('#multiplayer').onclick = e => {
+    f.multiplayer = !f.multiplayer;
+    e.currentTarget.setAttribute('aria-pressed', String(f.multiplayer));
+    list();
+  };
   $('#on').onchange = (e) => { f.on = e.target.value; list(); };
   $('#sort').onchange = (e) => { f.sort = e.target.value; list(); };
-  $('#clear').onclick = () => { Object.assign(f, { kind: 'all', on: 'all', q: '', tag: '' }); $('#q').value = ''; $('#on').value = 'all'; list(); };
+  $('#clear').onclick = () => {  $('#multiplayer').setAttribute('aria-pressed','false'); Object.assign(f, { multiplayer: false, kind: 'all', on: 'all', q: '', tag: '' }); $('#q').value = ''; $('#on').value = 'all'; list(); };
 }
 function renderMusic() {
   if (!$('#music')) return;
@@ -179,8 +189,8 @@ function openGame(id, push = true) {
   el.innerHTML = `<button class="x" data-close aria-label="Close">×</button>${shots[0] ? `<img class="sheet-pic" src="${url(shots[0])}" alt="${esc(g.title)}">` : ''}
     ${shots.length > 1 ? `<div class="strip">${shots.map((s, i) => `<button data-pic="${url(s)}" aria-pressed="${!i}" aria-label="Picture ${i + 1}"><img src="${url(small(s))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
     <div class="sheet"><h2>${esc(g.title)}</h2><p><b>${esc(g.tagline)}</b></p><p>${esc(g.description)}</p>${g.note ? `<p>${esc(g.note)}</p>` : ''}${g.community ? '<p>Added by a player. We have not checked this game yet.</p>' : ''}
-    <div class="btns">${go(g)}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">${snapshot ? 'Report on GitHub (public)' : 'Report a problem'}</button></div>
-    <dl class="facts"><dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd>${g.publishers?.length ? `<dt>Platforms</dt><dd>${esc(g.publishers.map(k => STORES[k] || k).join(', '))}</dd>` : ''}<dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
+    <div class="btns">${go(g)}${g.id === 'emberwild' ? '<a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ 120 FPS Turbo</a><a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 2009 iPad Lite</a>' : ''}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">${snapshot ? 'Report on GitHub (public)' : 'Report a problem'}</button></div>
+    <dl class="facts">${versionLabel(g) ? '<dt>Version</dt><dd>'+esc(versionLabel(g))+'</dd>' : ''}<dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd>${g.publishers?.length ? `<dt>Platforms</dt><dd>${esc(g.publishers.map(k => STORES[k] || k).join(', '))}</dd>` : ''}<dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
     ${(g.tags || []).length ? `<div class="tags">${g.tags.map((t) => `<button data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
   if (!el.open) el.showModal(); el.scrollTop = 0;
   if (push) history.pushState({detail:true}, '', `/?game=${encodeURIComponent(id)}`);
@@ -305,8 +315,247 @@ function publish() {
   };
 }
 
+/* ideas & live system chat */
+const IDEA_GAMES = { 'new-game': 'Brand New Game', emberwild: 'Emberwild', 'the-dungeon': 'The Dungeon', spacegame: 'Spacegame', everbrick: 'Everbrick', replicate: 'Replicate', 'voxel-seas': 'Voxel Seas', harmony: 'Music / Sounds' };
+const IDEA_STAGES = { idea: 'New Idea', concepting: 'Concepting', building: 'Building', playable: 'Playable!' };
+function relAgo(sec) {
+  const d = Math.floor(Date.now() / 1000) - (sec || 0);
+  return d < 60 ? 'just now' : d < 3600 ? Math.floor(d / 60) + 'm ago' : d < 86400 ? Math.floor(d / 3600) + 'h ago' : Math.floor(d / 86400) + 'd ago';
+}
+let ideasTimer = null;
+function ideas() {
+  clearInterval(ideasTimer);
+  const savedName = (() => { try { return localStorage.getItem('ce-play-name') || ''; } catch { return ''; } })();
+  const gameOpts = Object.entries(IDEA_GAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  $('#root').innerHTML = `<div class="page">
+    <h1>Ideas &amp; Live System Chat</h1>
+    <p class="intro">Talk directly to the CE-Net Game Studio System, sketch game concepts, drop co-op codes, and vote on what we build next — open to everyone on play.ce-net.com.</p>
+
+    <section class="ideas-chat" aria-labelledby="sysChatH">
+      <div class="ideas-head">
+        <div>
+          <div class="eyebrow"><i></i>Live CE-Net System · AI Game Co-Creator</div>
+          <h2 id="sysChatH">Talk to the System</h2>
+        </div>
+        <label class="ideas-name"><span>Your name</span><input id="cAuthor" maxlength="32" placeholder="Player" value="${esc(savedName)}"></label>
+      </div>
+      <div class="ideas-chips" id="cChips">
+        <button type="button" data-prompt="I want to design a crazy new boss for Emberwild! Help me invent its attacks, arena, and loot.">Design an Emberwild Boss</button>
+        <button type="button" data-prompt="Let us invent a brand new game from scratch! Ask me 3 fun questions to build the concept.">Invent a New Game</button>
+        <button type="button" data-prompt="I have an idea for a super fun weapon or superpower we should add. Let us brainstorm!">New Weapon / Power</button>
+        <button type="button" data-prompt="Which game on play.ce-net.com should we play right now and what challenge should we try?">Pick a Game to Play</button>
+      </div>
+      <div id="chatLog" class="chat-log" aria-live="polite"><p class="muted">Loading live conversation…</p></div>
+
+      <div id="skBox" class="sk-wrap" hidden>
+        <div class="sk-top">
+          <b>Concept Sketchpad</b>
+          <div class="sk-sw" id="skColors">
+            <button type="button" data-col="#ffc438" style="background:#ffc438" aria-pressed="true" title="Sun"></button>
+            <button type="button" data-col="#ff5f56" style="background:#ff5f56" title="Lava"></button>
+            <button type="button" data-col="#4ade80" style="background:#4ade80" title="Forest"></button>
+            <button type="button" data-col="#61dbf6" style="background:#61dbf6" title="Sky"></button>
+            <button type="button" data-col="#c084fc" style="background:#c084fc" title="Magic"></button>
+            <button type="button" data-col="#ffffff" style="background:#ffffff" title="White"></button>
+            <button type="button" data-col="#090d16" style="background:#090d16" title="Eraser"></button>
+          </div>
+          <div class="btns"><button type="button" class="btn" id="skClear" style="min-height:34px;padding:4px 10px;font-size:13px">Clear</button><button type="button" class="btn" id="skHide" style="min-height:34px;padding:4px 10px;font-size:13px">Hide</button></div>
+        </div>
+        <canvas id="skCv" width="440" height="220"></canvas>
+      </div>
+
+      <form id="chatForm">
+        <textarea id="cInput" rows="2" maxlength="1500" placeholder="Pitch a game idea, boss, weapon, world, or ask the System anything…"></textarea>
+        <div class="chat-bar">
+          <div>
+            <button type="button" class="btn" id="btnSketch" style="min-height:40px;padding:7px 13px;font-size:14px">Draw Sketch</button>
+            <button type="button" class="btn" id="btnMic" hidden style="min-height:40px;padding:7px 13px;font-size:14px">Voice Input</button>
+            <span id="skStatus" class="say" style="margin:0"></span>
+          </div>
+          <div>
+            <span id="cStatus" class="say" style="margin:0"></span>
+            <button type="submit" class="btn go" id="cSend">Talk to System</button>
+          </div>
+        </div>
+      </form>
+      <div class="quick-play" aria-label="Jump straight into a game">
+        <a class="btn go" href="https://play.ce-net.com/emberwild/">Play Emberwild</a>
+        <a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ Emberwild 120 FPS Turbo</a>
+        <a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 Emberwild 2009 iPad Lite</a>
+        <a class="btn" href="https://play.ce-net.com/play-api/dungeon/">The Dungeon (Co-op)</a>
+        <a class="btn" href="https://play.ce-net.com/?launch=spacegame">Spacegame</a>
+        <a class="btn" href="https://play.ce-net.com/?launch=everbrick">Everbrick</a>
+        <a class="btn" href="https://music.ce-net.com/">♫ Harmony</a>
+      </div>
+    </section>
+
+    <section class="part split">
+      <div>
+        <h2>Submit an Idea Card</h2>
+        <p>Pitch directly onto the shared board, or tell the System above to save it for you.</p>
+        <form id="ideaForm"><div class="fields">
+          <label><span>Your name</span><input id="iAuthor" name="author" maxlength="32" required placeholder="Player" value="${esc(savedName)}"></label>
+          <label><span>Game</span><select name="game">${gameOpts}</select></label>
+          <label class="all"><span>Idea title</span><input name="title" required maxlength="100" placeholder="e.g. Sky Islands with Grapple Hooks &amp; Lava Dragons"></label>
+          <label><span>Category</span><select name="kind"><option value="game-idea">Full Game Idea</option><option value="boss-mob">Boss / Creature</option><option value="item-weapon">Weapon / Power</option><option value="world-biome">World / Biome</option><option value="mechanic">Gameplay Mechanic</option><option value="speed-fix">Speed / Bug / Polish</option></select></label>
+          <label><span>Excitement</span><select name="hype"><option value="must-build">MUST BUILD!</option><option value="epic" selected>Epic Idea</option><option value="cool">Cool Concept</option></select></label>
+          <label class="all"><span>How does it play?</span><textarea name="body" rows="3" required maxlength="2000" placeholder="Rules, powers, art vibe, secrets…"></textarea></label>
+        </div><button class="btn go">Post Idea</button><p class="say" id="iSay" role="status"></p></form>
+      </div>
+      <div>
+        <h2>Co-op Codes &amp; Quick Wall</h2>
+        <p>Drop a 6-digit Dungeon code, play invite, or quick thought for everyone.</p>
+        <form id="wallForm"><div class="fields">
+          <label><span>Your name</span><input id="wAuthor" name="author" maxlength="32" required placeholder="Player" value="${esc(savedName)}"></label>
+          <label><span>Tag</span><select name="tag"><option value="note">Quick Note</option><option value="coop">Co-op Code</option><option value="concept">Concept Spark</option><option value="feedback">Playtest Note</option></select></label>
+          <label class="all"><span>Message</span><input name="body" required maxlength="400" placeholder="Join my Dungeon room or drop a note…"></label>
+        </div><button class="btn">Post to Wall</button></form>
+        <div id="wallList" class="wall-list"><p class="muted">Loading wall…</p></div>
+      </div>
+    </section>
+
+    <section class="part">
+      <div class="find-top">
+        <h2>Shared Idea &amp; Concept Board</h2>
+        <select id="iFiltGame" aria-label="Filter by game"><option value="all">All games</option>${gameOpts}</select>
+        <select id="iFiltStage" aria-label="Filter by stage"><option value="all">All stages</option>${Object.entries(IDEA_STAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+        <button type="button" class="btn" id="iRefresh">Refresh</button>
+      </div>
+      <div id="ideaList" class="ideas-grid"><p class="muted">Loading ideas…</p></div>
+    </section>
+  </div>`;
+
+  let stIdeas = [], stWall = [], stChat = [], skDirty = false, sending = false;
+  const syncName = (v) => {
+    v = (v || '').trim(); if (!v) return;
+    try { localStorage.setItem('ce-play-name', v); } catch {}
+    for (const id of ['#cAuthor', '#iAuthor', '#wAuthor']) { const el = $(id); if (el && el.value !== v) el.value = v; }
+  };
+
+  /* sketchpad */
+  const cv = $('#skCv'), ctx = cv.getContext('2d');
+  let skCol = '#ffc438', drawing = false;
+  const clearSk = () => { ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, cv.width, cv.height); skDirty = false; $('#skStatus').textContent = ''; };
+  clearSk();
+  const pt = (ev) => { const r = cv.getBoundingClientRect(), t = ev.touches?.[0] || ev; return { x: (t.clientX - r.left) * (cv.width / r.width), y: (t.clientY - r.top) * (cv.height / r.height) }; };
+  const sDown = (ev) => { ev.preventDefault(); drawing = true; const p = pt(ev); ctx.strokeStyle = skCol; ctx.lineWidth = skCol === '#090d16' ? 14 : 4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + .1, p.y + .1); ctx.stroke(); skDirty = true; $('#skStatus').textContent = 'Sketch attached'; };
+  const sMove = (ev) => { if (!drawing) return; ev.preventDefault(); const p = pt(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+  const sUp = () => { drawing = false; };
+  cv.addEventListener('mousedown', sDown); cv.addEventListener('mousemove', sMove); addEventListener('mouseup', sUp);
+  cv.addEventListener('touchstart', sDown, { passive: false }); cv.addEventListener('touchmove', sMove, { passive: false }); cv.addEventListener('touchend', sUp);
+  $('#skColors').onclick = (e) => { const b = e.target.closest('[data-col]'); if (!b) return; skCol = b.dataset.col; $$('#skColors button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
+  $('#skClear').onclick = clearSk;
+  $('#skHide').onclick = () => { $('#skBox').hidden = true; };
+  $('#btnSketch').onclick = () => { $('#skBox').hidden = !$('#skBox').hidden; };
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    const mb = $('#btnMic'); mb.hidden = false;
+    mb.onclick = () => { try { const r = new SR(); r.lang = 'en-US'; mb.textContent = 'Listening…'; r.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript || ''; if (t) $('#cInput').value = ($('#cInput').value ? $('#cInput').value + ' ' : '') + t; }; r.onend = r.onerror = () => { mb.textContent = 'Voice Input'; }; r.start(); } catch { mb.textContent = 'Voice Input'; } };
+  }
+
+  function drawChat() {
+    const log = $('#chatLog'); if (!log) return;
+    const intro = `<div class="cmsg assistant"><div class="ch"><b>CE-Net System</b> · Live Co-Creator</div><div class="cb">Hey! Tell me any game idea, boss, weapon, world, or mechanic you want to build — or draw a concept sketch! I will brainstorm with you live and automatically save your ideas onto the shared board on play.ce-net.com.</div></div>`;
+    log.innerHTML = intro + stChat.map((m) => `<div class="cmsg ${esc(m.role)}"><div class="ch"><b>${esc(m.author)}</b> · ${relAgo(m.created_at)}</div><div class="cb">${esc(m.body)}</div>${m.sketch ? `<img src="${esc(m.sketch)}" alt="Concept sketch">` : ''}${m.linked_idea_id ? `<div class="csaved">Saved to Idea Board (#${m.linked_idea_id})</div>` : ''}</div>`).join('');
+    log.scrollTop = log.scrollHeight;
+  }
+  function drawWall() {
+    const el = $('#wallList'); if (!el) return;
+    el.innerHTML = stWall.length ? stWall.map((w) => `<div class="witem"><small><b>${esc(w.author)}</b> · ${relAgo(w.created_at)}<span class="wtag">${esc(w.tag)}</span></small>${esc(w.body)}</div>`).join('') : '<p class="muted">No wall notes yet. Drop a co-op code or quick note!</p>';
+  }
+  function drawIdeas() {
+    const el = $('#ideaList'); if (!el) return;
+    const fg = $('#iFiltGame').value, fs = $('#iFiltStage').value;
+    const rows = stIdeas.filter((x) => (fg === 'all' || x.game === fg) && (fs === 'all' || x.status === fs));
+    if (!rows.length) { el.innerHTML = '<p class="muted">No ideas match yet — pitch one to the System above!</p>'; return; }
+    el.innerHTML = rows.map((it) => `<article class="icard${it.hype === 'must-build' ? ' must' : ''}">
+      <div class="ipills"><span class="ipill">${esc(IDEA_GAMES[it.game] || it.game)}</span><span class="ipill">${esc(it.kind)}</span><span class="ipill st-${esc(it.status)}">${esc(IDEA_STAGES[it.status] || it.status)}</span></div>
+      <h3>${esc(it.title)}</h3>
+      <p>${esc(it.body)}</p>
+      ${it.sketch ? `<img src="${esc(it.sketch)}" alt="Concept sketch">` : ''}
+      <small style="color:var(--soft)">By <b style="color:var(--ink)">${esc(it.author)}</b> · ${relAgo(it.created_at)}${it.hype === 'must-build' ? ' · <b style="color:var(--sun)">MUST BUILD</b>' : ''}</small>
+      <div class="iacts">
+        <button type="button" class="btn" data-ivote="${it.id}">Boost (${it.votes})</button>
+        <button type="button" class="btn" data-iriff="${esc(it.title)}">Brainstorm with System</button>
+        <select data-istatus="${it.id}" aria-label="Stage">${Object.entries(IDEA_STAGES).map(([k, v]) => `<option value="${k}"${it.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      </div>
+      <div class="inotes">${(it.notes || []).map((n) => `<div class="inote"><b>${esc(n.author)}:</b> ${esc(n.body)}</div>`).join('')}
+        <form class="inote-f" data-inote="${it.id}"><input maxlength="400" required placeholder="Add a concept note or reply…"><button class="btn" type="submit">Reply</button></form>
+      </div></article>`).join('');
+  }
+  async function refreshIdeas() {
+    try {
+      const r = await fetch('/ideas-api/state', { signal: AbortSignal.timeout(8000) });
+      const d = await r.json();
+      if (!r.ok || !d.ok) return;
+      stIdeas = d.ideas || []; stWall = d.wall || []; stChat = d.chat || [];
+      drawChat(); drawWall(); drawIdeas();
+    } catch { if ($('#chatLog')) $('#chatLog').innerHTML = '<p class="say bad">Could not reach the Ideas service right now. Press Refresh in a moment.</p>'; }
+  }
+  async function sendChat(custom) {
+    if (sending) return;
+    const msg = String(custom ?? $('#cInput').value).trim();
+    const sketch = skDirty ? cv.toDataURL('image/png') : '';
+    if (!msg && !sketch) return;
+    const author = $('#cAuthor').value.trim() || savedName || 'Player';
+    syncName(author);
+    sending = true; $('#cSend').disabled = true; $('#cStatus').className = 'say'; $('#cStatus').textContent = 'System is thinking…';
+    if (custom == null) $('#cInput').value = '';
+    stChat.push({ role: 'user', author, body: msg || 'Check out my concept sketch!', sketch, created_at: Math.floor(Date.now() / 1000) });
+    drawChat();
+    try {
+      const r = await post('/ideas-api/chat', { author, message: msg, sketch });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not reach System');
+      $('#cStatus').textContent = d.saved_idea_id ? `Saved Idea #${d.saved_idea_id}!` : '';
+      if (sketch) { clearSk(); $('#skBox').hidden = true; }
+      await refreshIdeas();
+    } catch (e) { $('#cStatus').className = 'say bad'; $('#cStatus').textContent = e.message || 'Try again in a moment'; }
+    finally { sending = false; if ($('#cSend')) $('#cSend').disabled = false; }
+  }
+
+  $('#chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(null); };
+  $('#cInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(null); } };
+  $('#cChips').onclick = (e) => { const b = e.target.closest('[data-prompt]'); if (b) sendChat(b.dataset.prompt); };
+  $('#ideaForm').onsubmit = async (e) => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); syncName(d.author);
+    const say = $('#iSay'); say.className = 'say'; say.textContent = 'Saving…';
+    try {
+      const r = await post('/ideas-api/ideas', { ...d, sketch: skDirty ? cv.toDataURL('image/png') : '' });
+      const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error);
+      e.target.title.value = ''; e.target.body.value = ''; if (skDirty) clearSk();
+      say.textContent = 'Idea posted!'; await refreshIdeas();
+    } catch (err) { say.className = 'say bad'; say.textContent = err.message || 'Could not save'; }
+  };
+  $('#wallForm').onsubmit = async (e) => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); syncName(d.author);
+    try { const r = await post('/ideas-api/wall', d); if ((await r.json()).ok) { e.target.body.value = ''; await refreshIdeas(); } } catch {}
+  };
+  $('#ideaList').onclick = async (e) => {
+    const vb = e.target.closest('[data-ivote]');
+    if (vb) { await post('/ideas-api/ideas/' + vb.dataset.ivote + '/vote', {}); refreshIdeas(); return; }
+    const rb = e.target.closest('[data-iriff]');
+    if (rb) { $('#cInput').value = `Let us brainstorm and expand this idea: "${rb.dataset.iriff}" — what cool mechanics, art, or secrets should we add?`; $('#cInput').focus(); scrollTo(0, 0); }
+  };
+  $('#ideaList').onchange = async (e) => {
+    const sel = e.target.closest('[data-istatus]');
+    if (sel) { await post('/ideas-api/ideas/' + sel.dataset.istatus + '/status', { status: sel.value }); refreshIdeas(); }
+  };
+  $('#ideaList').onsubmit = async (e) => {
+    const fm = e.target.closest('[data-inote]'); if (!fm) return; e.preventDefault();
+    const inp = $('input', fm), author = $('#cAuthor').value.trim() || savedName || 'Player';
+    const r = await post('/ideas-api/ideas/' + fm.dataset.inote + '/notes', { author, body: inp.value });
+    if ((await r.json()).ok) { inp.value = ''; refreshIdeas(); }
+  };
+  $('#iFiltGame').onchange = $('#iFiltStage').onchange = drawIdeas;
+  $('#iRefresh').onclick = refreshIdeas;
+  refreshIdeas();
+  ideasTimer = setInterval(() => { if (view === 'ideas' && !sending) refreshIdeas(); else if (view !== 'ideas') clearInterval(ideasTimer); }, 25000);
+}
+
 /* moving around */
-const VIEWS = { market, build, export: exporter, publish };
+const VIEWS = { market, ideas, build, export: exporter, publish };
 function show(v, push = true) {
   view = Object.hasOwn(VIEWS, v) ? v : 'market';
   $$('.tabs [data-view]').forEach((b) => b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -354,6 +603,19 @@ async function load() {
     if (response.ok && Array.isArray(data.games)) live = data.games;
   } catch { /* The static catalog remains playable while the API is offline. */ }
   games = snapshot ? mergeCatalog(snapshot.catalog, live) : live;
+  // Independently deployed games own their release number. Never label an older build in advance.
+  for (const [id, path] of [['emberwild','/emberwild/version.txt'], ['the-dungeon','/play-api/dungeon/version.txt']]) {
+    const game = games.find(g => g.id === id && !g.community);
+    if (!game) continue;
+    fetch(path, {cache:'no-store', signal:globalThis.AbortSignal?.timeout?.(3000)})
+      .then(r => r.ok ? r.text() : '').then(text => {
+        const version = text.trim();
+        if (!versionLabel({version})) return;
+        game.version = version;
+        const row = document.querySelector('#games [data-open="'+id+'"]')?.closest('article');
+        if (row) row.querySelector('.where').textContent = [where(game), game.friends && 'Multiplayer', versionLabel(game)].filter(Boolean).join(' · ');
+      }).catch(() => {});
+  }
 }
 const launch = new URLSearchParams(location.search).get('launch');
 if (launch && snapshot && Object.hasOwn(snapshot.launchers, launch)) {
