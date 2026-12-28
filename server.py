@@ -547,14 +547,25 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id")
         self.end_headers()
 
-    def _live_game(self) -> bool:
-        """GET below a hosted game's path: hand the connection to the game. True when the path is a game's."""
+    def _live_game(self, method: str = "GET") -> bool:
+        """GET/POST below a hosted game's path: hand the connection to the game. True when the path is a game's."""
         # Cloudflare sends only /play-api and /play-static here, so a game also answers below /play-api, like ce-os
         path = self.path.removeprefix("/play-api")
         name = path.split("?", 1)[0].lstrip("/").split("/", 1)[0]
         port = LIVE_GAMES.get(name)
         if port is None or not path.startswith("/"):
             return False
+        body = b""
+        if method == "POST":
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                self._send_json({"ok": False, "error": "Invalid Content-Length"}, 400)
+                return True
+            if length < 0 or length > 6 * 1024 * 1024:
+                self._send_json({"ok": False, "error": "Payload too large (max 6 MiB)"}, 413)
+                return True
+            body = self.rfile.read(length) if length > 0 else b""
         self.close_connection = True
         if not _LIVE_OPEN.acquire(blocking=False):
             self.send_error(503, "Too many players right now")
@@ -566,14 +577,16 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             self.send_error(502, "The game is starting. Try again in a minute.")
             return True
         try:
-            live = "websocket" in (self.headers.get("Upgrade") or "").lower()
-            keep = ("Host", "Accept", "Accept-Encoding", "Range", "If-None-Match", "If-Modified-Since", "Origin", "User-Agent", "Cf-Connecting-Ip")
-            head = [f"GET {path} HTTP/1.1"] + [f"{k}: {self.headers[k]}" for k in keep if self.headers.get(k)]
+            live = method == "GET" and "websocket" in (self.headers.get("Upgrade") or "").lower()
+            keep = ("Host", "Accept", "Accept-Encoding", "Range", "If-None-Match", "If-Modified-Since", "Origin", "User-Agent", "Cf-Connecting-Ip", "Content-Type")
+            head = [f"{method} {path} HTTP/1.1"] + [f"{k}: {self.headers[k]}" for k in keep if self.headers.get(k)]
+            if method == "POST":
+                head.append(f"Content-Length: {len(body)}")
             if live:
                 head += ["Connection: Upgrade", "Upgrade: websocket"] + [f"{k}: {v}" for k, v in self.headers.items() if k.lower().startswith("sec-websocket-")]
             else:
                 head += ["Connection: close"]
-            up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+            up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + body)
             idle = 75 if live else 60     # a live game sends 20 times a second; silence means it is gone
             up.settimeout(idle)
             self.connection.settimeout(idle)
@@ -734,6 +747,8 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         return (self.headers.get("CF-Connecting-IP") or self.client_address[0])[:64]
 
     def do_POST(self):
+        if self._live_game("POST"):
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path in ("/os", "/play-api/os") or parsed.path.startswith("/os/") or parsed.path.startswith("/play-api/os/"):
             self._proxy_ce_os("POST")
