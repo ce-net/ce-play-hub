@@ -1,0 +1,896 @@
+namespace ce_play_hub_blood
+
+pub struct ServerConfig {
+    pub host: str,
+    pub port: u16,
+    pub root_dir: str,
+    pub state_dir: str,
+    pub dungeon_port: u16,
+    pub ce_scale_port: u16,
+    pub prefer_ce_scale: bool,
+    pub os_port: u16,
+    pub admin_token: str,
+    pub workers: u64,
+}
+
+pub fn clone_server_config(cfg: ServerConfig) -> ServerConfig {
+    ServerConfig {
+        host: cfg.host.clone(),
+        port: cfg.port,
+        root_dir: cfg.root_dir.clone(),
+        state_dir: cfg.state_dir.clone(),
+        dungeon_port: cfg.dungeon_port,
+        ce_scale_port: cfg.ce_scale_port,
+        prefer_ce_scale: cfg.prefer_ce_scale,
+        os_port: cfg.os_port,
+        admin_token: cfg.admin_token.clone(),
+        workers: cfg.workers,
+    }
+}
+
+priv struct SharedRuntime {
+    pub live_open: u64,
+    pub report_hits: Map<str, Vec<u64>>,
+}
+
+priv struct RawHttpRequest {
+    pub head_text: str,
+    pub body_bytes: Vec<u8>,
+    pub content_length_err: bool,
+    pub body_too_large: bool,
+}
+
+pub fn now_ms_clock() -> u64 needs { std.sys.Clock } {
+    let ts = std.sys.Clock.wall()
+    if ts.ns <= 0 {
+        return 1798548000000
+    }
+    (ts.ns / 1000000).to_u64()
+}
+
+priv fn now_iso_utc() -> str needs { std.sys.Clock } {
+    let ts = std.sys.Clock.wall()
+    let secs = if ts.ns <= 0 { 1798548000 } else { ts.ns / 1000000000 }
+    std.time.format_rfc3339(std.time.Timestamp { ns: secs * 1000000000 })
+}
+
+priv fn find_header_end_bytes(data: [u8]) -> Option<u64> {
+    let n = data.len()
+    if n < 4 {
+        return .None
+    }
+    for i in 0..(n - 3) {
+        if data[i] == 13 && data[i + 1] == 10 && data[i + 2] == 13 && data[i + 3] == 10 {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn send_all_quiet(conn: std.os.Fd, data: [u8]) -> bool needs { std.sys.Net } {
+    match try std.sys.Net.send(conn, data) {
+        .Ok(()) => true,
+        .Err(_) => false,
+    }
+}
+
+priv fn send_all_nb(fd: std.os.Fd, tx: std.bytes.Bytes, timeout_ms: u64) -> bool needs { std.sys.Net, std.sys.Clock } {
+    let total = tx.len()
+    if total == 0 {
+        return true
+    }
+    let deadline = now_ms_clock() + timeout_ms
+    loop (sent: u64 = 0) {
+        if sent >= total {
+            return true
+        }
+        let res = try std.sys.Net.send_from(fd, tx, sent)
+        match res {
+            .Ok(n) => {
+                if n == 0 {
+                    if now_ms_clock() >= deadline {
+                        return false
+                    }
+                    std.sys.Clock.sleep(std.time.Duration { ns: 1000000 })
+                    continue(sent)
+                }
+                continue(sent + n)
+            },
+            .Err(std.sys.IoError { kind: .WouldBlock, .. }) => {
+                if now_ms_clock() >= deadline {
+                    return false
+                }
+                std.sys.Clock.sleep(std.time.Duration { ns: 1000000 })
+                continue(sent)
+            },
+            .Err(_) => return false,
+        }
+    }
+}
+
+/// Binary-safe HTTP/1.1 request reader supporting up to 6 MiB POST payloads and pipelined WebSocket bytes.
+priv fn read_full_http_request(conn: std.os.Fd, mut buf: std.bytes.Bytes, mut tmp: std.bytes.Bytes) -> Option<RawHttpRequest> needs { std.sys.Net } {
+    buf.clear()
+    let headers_done = false
+    let hdr_pos: u64 = 0
+    let head_text = ""
+    let content_len: u64 = 0
+    let expected_total: u64 = 0
+    let is_post = false
+
+    loop (reads: u64 = 0) {
+        if reads >= 2048 || buf.len() >= MAX_POST_BODY_BYTES + 32768 {
+            break
+        }
+        tmp.clear()
+        let n = std.sys.Net.recv_upto(conn, mut tmp, 32768) catch {
+            std.sys.IoError { .. } => 0,
+        }
+        if n == 0 {
+            break
+        }
+        buf.push_bytes(tmp.view_of())
+        if !headers_done {
+            if find_header_end_bytes(buf.view_of()) is .Some(pos) {
+                headers_done = true
+                hdr_pos = pos
+                let raw_head_vec = buf.view_of()
+                let head_bytes: Vec<u8> = Vec.with_capacity(pos)
+                for i in 0..pos {
+                    head_bytes.push(raw_head_vec[i])
+                }
+                head_text = std.text.from_utf8(head_bytes) catch {
+                    std.Malformed { .. } => return .None,
+                }
+                if parse_request_head(head_text) is .Some(parsed) {
+                    is_post = parsed.method == "POST"
+                    match parse_content_length_strict(parsed.headers) {
+                        .Ok(cl) => {
+                            if cl > MAX_POST_BODY_BYTES {
+                                let empty: Vec<u8> = []
+                                return .Some(RawHttpRequest {
+                                    head_text: head_text,
+                                    body_bytes: move empty,
+                                    content_length_err: false,
+                                    body_too_large: true,
+                                })
+                            }
+                            content_len = cl
+                            expected_total = hdr_pos + 4 + cl
+                        },
+                        .Err(_) => {
+                            let empty: Vec<u8> = []
+                            return .Some(RawHttpRequest {
+                                head_text: head_text,
+                                body_bytes: move empty,
+                                content_length_err: true,
+                                body_too_large: false,
+                            })
+                        },
+                    }
+                } else {
+                    expected_total = hdr_pos + 4
+                }
+            } else if buf.len() > 32768 {
+                return .None
+            }
+        }
+        if headers_done && buf.len() >= expected_total {
+            break
+        }
+        continue(reads + 1)
+    }
+
+    if !headers_done {
+        return .None
+    }
+
+    let body_start = hdr_pos + 4
+    let raw_all = buf.view_of()
+    let body_end = if is_post && content_len > 0 && body_start + content_len < raw_all.len() {
+        body_start + content_len
+    } else {
+        raw_all.len()
+    }
+    let body_vec: Vec<u8> = if body_start < body_end {
+        let cap = body_end - body_start
+        let out: Vec<u8> = Vec.with_capacity(cap)
+        for i in body_start..body_end {
+            out.push(raw_all[i])
+        }
+        out
+    } else {
+        []
+    }
+    .Some(RawHttpRequest {
+        head_text: head_text,
+        body_bytes: move body_vec,
+        content_length_err: false,
+        body_too_large: false,
+    })
+}
+
+// -----------------------------------------------------------------------------
+// Static File Serving with Canonical Path Containment (Fs.resolve + Stat)
+// -----------------------------------------------------------------------------
+
+priv struct RootFileReq {
+    pub root_dir: str,
+    pub rel_path: str,
+    pub content_type: str,
+    pub req_path: str,
+    pub head_only: bool,
+}
+
+priv struct StaticFileReq {
+    pub root_dir: str,
+    pub rel_path: str,
+    pub raw_path: str,
+    pub query: str,
+    pub head_only: bool,
+}
+
+priv fn serve_root_file(req: RootFileReq) -> std.bytes.Bytes needs { std.sys.Fs } {
+    let full_path = std.path.join(req.root_dir, req.rel_path)
+    let raw = std.sys.Fs.read(full_path) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+    }
+    let cc = cache_control_for_path(req.req_path)
+    build_http_wire("200 OK", req.content_type, raw.view_of(), cc, "", req.head_only)
+}
+
+priv fn serve_skill_file(root_dir: str, rel_path: str, head_only: bool) -> std.bytes.Bytes needs { std.sys.Fs } {
+    if !is_safe_relative_subpath(rel_path) {
+        return build_error_json_wire("403 Forbidden", "PathTraversalDenied", head_only)
+    }
+    let skills_root = std.sys.Fs.resolve(std.path.join(root_dir, "skills")) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", head_only),
+    }
+    let target_real = std.sys.Fs.resolve(std.path.join(root_dir, rel_path)) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", head_only),
+    }
+    let prefix = "$skills_root/"
+    if !target_real.starts_with(prefix) {
+        return build_error_json_wire("403 Forbidden", "PathTraversalDenied", head_only)
+    }
+    let st = std.sys.Fs.stat(target_real) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", head_only),
+    }
+    if st.kind != std.sys.FileKind.File {
+        return build_error_json_wire("404 Not Found", "Not found", head_only)
+    }
+    let raw = std.sys.Fs.read(target_real) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", head_only),
+    }
+    build_http_wire("200 OK", "text/markdown; charset=utf-8", raw.view_of(), "no-store, must-revalidate", "", head_only)
+}
+
+priv fn serve_public_static(req: StaticFileReq) -> std.bytes.Bytes needs { std.sys.Fs } {
+    if !is_safe_relative_subpath(req.rel_path) {
+        return build_error_json_wire("403 Forbidden", "PathTraversalDenied", req.head_only)
+    }
+    let first_seg = try {
+        let sl = req.rel_path.find("/")?
+        req.rel_path[0..sl].clone()
+    } catch {
+        NotFound { .. } => req.rel_path.clone(),
+    }
+    if !is_public_static_dir(first_seg) {
+        return build_error_json_wire("404 Not Found", "Not found", req.head_only)
+    }
+    let base_real = std.sys.Fs.resolve(std.path.join(req.root_dir, first_seg)) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+    }
+    let target_real = std.sys.Fs.resolve(std.path.join(req.root_dir, req.rel_path)) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+    }
+    let base_prefix = "$base_real/"
+    if target_real != base_real && !target_real.starts_with(base_prefix) {
+        return build_error_json_wire("403 Forbidden", "PathTraversalDenied", req.head_only)
+    }
+    let st = std.sys.Fs.stat(target_real) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+    }
+    if st.kind == std.sys.FileKind.Dir {
+        let idx_real = std.sys.Fs.resolve(std.path.join(target_real, "index.html")) catch {
+            std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+        }
+        if !idx_real.starts_with(base_prefix) {
+            return build_error_json_wire("403 Forbidden", "PathTraversalDenied", req.head_only)
+        }
+        let idx_st = std.sys.Fs.stat(idx_real) catch {
+            std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+        }
+        if idx_st.kind != std.sys.FileKind.File {
+            return build_error_json_wire("404 Not Found", "Not found", req.head_only)
+        }
+        if !req.raw_path.ends_with("/") {
+            let loc = if req.query.is_empty() { "${req.raw_path}/" } else { "${req.raw_path}/?${req.query}" }
+            return build_redirect_wire(loc)
+        }
+        let raw = std.sys.Fs.read(idx_real) catch {
+            std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+        }
+        let cc = cache_control_for_path(req.raw_path)
+        return build_http_wire("200 OK", "text/html; charset=utf-8", raw.view_of(), cc, "", req.head_only)
+    }
+    if st.kind != std.sys.FileKind.File {
+        return build_error_json_wire("404 Not Found", "Not found", req.head_only)
+    }
+    let raw = std.sys.Fs.read(target_real) catch {
+        std.sys.IoError { .. } => return build_error_json_wire("404 Not Found", "Not found", req.head_only),
+    }
+    let mime = mime_type_for_path(req.rel_path)
+    let cc = cache_control_for_path(req.raw_path)
+    build_http_wire("200 OK", mime, raw.view_of(), cc, "", req.head_only)
+}
+
+// -----------------------------------------------------------------------------
+// Live Capability Proxy (ce://dungeon: Local + ce-scale Router + WebSocket)
+// -----------------------------------------------------------------------------
+
+priv fn connect_loopback(port: u16, timeout_sec: i64) -> Option<std.os.Fd> needs { std.sys.Net } {
+    if port == 0 {
+        return .None
+    }
+    let addr = std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: port }
+    let timeout = std.os.Timespec { sec: timeout_sec, nsec: 0 }
+    match try std.sys.Net.connect(addr, .Some(timeout)) {
+        .Ok(fd) => .Some(move fd),
+        .Err(_) => .None,
+    }
+}
+
+priv fn set_nonblocking_ok(fd: std.os.Fd) -> bool needs { std.sys.Net } {
+    match try std.sys.Net.set_nonblocking(fd, true) {
+        .Ok(()) => true,
+        .Err(_) => false,
+    }
+}
+
+priv fn relay_upstream_to_client_nb(conn: std.os.Fd, up: std.os.Fd, idle_ms: u64) needs { std.sys.Net, std.sys.Clock } {
+    if !set_nonblocking_ok(up) || !set_nonblocking_ok(conn) {
+        return
+    }
+    let chunk = std.bytes.Bytes.with_capacity(65536)
+    let last_active = now_ms_clock()
+    loop (steps: u64 = 0) {
+        if steps >= 10000000 { break }
+        chunk.clear()
+        let res = try std.sys.Net.recv_upto(up, mut chunk, 65536)
+        match res {
+            .Ok(n) => {
+                if n == 0 {
+                    break
+                }
+                if !send_all_nb(conn, chunk, 10000) {
+                    break
+                }
+                last_active = now_ms_clock()
+                continue(steps + 1)
+            },
+            .Err(std.sys.IoError { kind: .WouldBlock, .. }) => {
+                if now_ms_clock() >= last_active + idle_ms {
+                    break
+                }
+                std.sys.Clock.sleep(std.time.Duration { ns: 1000000 })
+                continue(steps + 1)
+            },
+            .Err(_) => break,
+        }
+    }
+}
+
+/// Full-duplex non-blocking bidirectional WebSocket passthrough relay (75s idle timeout, 1:1 with server.py).
+priv fn relay_websocket_bidirectional(conn: std.os.Fd, up: std.os.Fd, idle_ms: u64) needs { std.sys.Net, std.sys.Clock } {
+    if !set_nonblocking_ok(conn) || !set_nonblocking_ok(up) {
+        return
+    }
+    let c2u = std.bytes.Bytes.with_capacity(65536)
+    let u2c = std.bytes.Bytes.with_capacity(65536)
+    let client_eof = false
+    let up_eof = false
+    let last_active = now_ms_clock()
+
+    loop (steps: u64 = 0) {
+        if steps >= 50000000 || (client_eof && up_eof) {
+            break
+        }
+        let progressed = false
+
+        if !client_eof {
+            c2u.clear()
+            match try std.sys.Net.recv_upto(conn, mut c2u, 65536) {
+                .Ok(n) => {
+                    if n == 0 {
+                        client_eof = true
+                        if (try std.sys.Net.shutdown_write(up)).is_err() {
+                            up_eof = true
+                        }
+                    } else {
+                        if !send_all_nb(up, c2u, 10000) {
+                            break
+                        }
+                        progressed = true
+                    }
+                },
+                .Err(std.sys.IoError { kind: .WouldBlock, .. }) => {},
+                .Err(_) => break,
+            }
+        }
+
+        if !up_eof {
+            u2c.clear()
+            match try std.sys.Net.recv_upto(up, mut u2c, 65536) {
+                .Ok(n) => {
+                    if n == 0 {
+                        up_eof = true
+                        if (try std.sys.Net.shutdown_write(conn)).is_err() {
+                            client_eof = true
+                        }
+                    } else {
+                        if !send_all_nb(conn, u2c, 10000) {
+                            break
+                        }
+                        progressed = true
+                    }
+                },
+                .Err(std.sys.IoError { kind: .WouldBlock, .. }) => {},
+                .Err(_) => break,
+            }
+        }
+
+        if progressed {
+            last_active = now_ms_clock()
+        } else {
+            if now_ms_clock() >= last_active + idle_ms {
+                break
+            }
+            std.sys.Clock.sleep(std.time.Duration { ns: 2000000 })
+        }
+        continue(steps + 1)
+    }
+}
+
+priv fn proxy_live_game(
+    conn: std.os.Fd,
+    method: str,
+    target: LiveGameTarget,
+    headers: Vec<HttpHeader>,
+    body: [u8],
+    cfg: ServerConfig,
+    rt: std.sync.Shared<std.sync.Mutex<SharedRuntime>>,
+) needs { std.sys.Net, std.sys.Clock } {
+    let admitted = std.sync.Shared.with_mutex(rt) { mut st =>
+        if st.live_open >= MAX_LIVE_CONNECTIONS {
+            false
+        } else {
+            st.live_open += 1
+            true
+        }
+    }
+    if !admitted {
+        let wire = build_error_json_wire("503 Service Unavailable", "Too many players right now", method == "HEAD")
+        let _ = send_all_quiet(conn, wire.view_of())
+        return
+    }
+
+    let (up_opt, via_scale): (Option<std.os.Fd>, bool) = if cfg.prefer_ce_scale {
+        match connect_loopback(cfg.ce_scale_port, 5) {
+            .Some(fd) => (Option.Some(move fd), true),
+            .None => (connect_loopback(cfg.dungeon_port, 5), false),
+        }
+    } else {
+        match connect_loopback(cfg.dungeon_port, 5) {
+            .Some(fd) => (Option.Some(move fd), false),
+            .None => (connect_loopback(cfg.ce_scale_port, 5), true),
+        }
+    }
+
+    match up_opt {
+        .Some(up) => {
+            let req_wire = build_live_upstream_request_wire(
+                method,
+                target,
+                headers,
+                body,
+                via_scale,
+                cfg.dungeon_port,
+            )
+            if send_all_quiet(up, req_wire.view_of()) {
+                if target.is_websocket {
+                    relay_websocket_bidirectional(conn, up, 75000)
+                } else {
+                    relay_upstream_to_client_nb(conn, up, 60000)
+                }
+            }
+            std.sys.Net.close_quiet(move up)
+        },
+        .None => {
+            let wire = build_error_json_wire("502 Bad Gateway", "The game is starting. Try again in a minute.", method == "HEAD")
+            let _ = send_all_quiet(conn, wire.view_of())
+        },
+    }
+
+    let _ = std.sync.Shared.with_mutex(rt) { mut st =>
+        if st.live_open > 0 {
+            st.live_open -= 1
+        }
+    }
+}
+
+priv fn proxy_ce_os(
+    conn: std.os.Fd,
+    method: str,
+    clean_target: str,
+    headers: Vec<HttpHeader>,
+    body: [u8],
+    cfg: ServerConfig,
+) needs { std.sys.Net, std.sys.Clock } {
+    if method == "POST" && body.len() > MAX_CE_OS_BODY_BYTES {
+        let wire = build_error_json_wire("413 Payload Too Large", "proxy payload too large", false)
+        let _ = send_all_quiet(conn, wire.view_of())
+        return
+    }
+    match connect_loopback(cfg.os_port, 5) {
+        .Some(up) => {
+            let req_wire = build_ce_os_upstream_request_wire(method, clean_target, headers, body, cfg.os_port)
+            if send_all_quiet(up, req_wire.view_of()) {
+                relay_upstream_to_client_nb(conn, up, 15000)
+            }
+            std.sys.Net.close_quiet(move up)
+        },
+        .None => {
+            let wire = build_error_json_wire("502 Bad Gateway", "ce_os_proxy: upstream unreachable", method == "HEAD")
+            let _ = send_all_quiet(conn, wire.view_of())
+        },
+    }
+}
+
+// -----------------------------------------------------------------------------
+// POST /play-api/report (Rate-Limited, Deduplicated JSONL)
+// -----------------------------------------------------------------------------
+
+priv fn extract_json_str(c: std.json.Cursor, key: str) -> str {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    if opt is .Some(vc) {
+        let k = vc.kind() catch { std.json.Bad { .. } => std.json.Kind.Null }
+        if k == std.json.Kind.Str {
+            let val: Option<str> = match try vc.as_str() {
+                .Ok(s) => .Some(move s),
+                .Err(_) => .None,
+            }
+            return val ?? ""
+        }
+    }
+    ""
+}
+
+priv fn extract_json_bool(c: std.json.Cursor, key: str) -> bool {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    if opt is .Some(vc) {
+        let k = vc.kind() catch { std.json.Bad { .. } => std.json.Kind.Null }
+        if k == std.json.Kind.Bool {
+            return vc.as_bool() catch { std.json.Bad { .. } => false }
+        }
+    }
+    false
+}
+
+priv fn handle_post_report(
+    headers: Vec<HttpHeader>,
+    body: [u8],
+    cfg: ServerConfig,
+    rt: std.sync.Shared<std.sync.Mutex<SharedRuntime>>,
+) -> std.bytes.Bytes needs { std.sys.Fs, std.sys.Clock } {
+    let root = std.json.Cursor.new(body)
+    let rkind = root.kind() catch {
+        std.json.Bad { .. } => return build_error_json_wire("400 Bad Request", "Invalid JSON", false),
+    }
+    if rkind != std.json.Kind.Object {
+        return build_error_json_wire("400 Bad Request", "Invalid JSON", false)
+    }
+    let text = truncate_utf8(extract_json_str(root, "text").trim(), 2000)
+    if text.is_empty() {
+        return build_error_json_wire("400 Bad Request", "Write what went wrong first.", false)
+    }
+
+    let who_raw = get_header_ci(headers, "cf-connecting-ip")
+    let who = if who_raw.is_empty() { "127.0.0.1" } else { truncate_utf8(who_raw, 64) }
+    let now_s = now_ms_clock() / 1000
+
+    let rate_blocked = std.sync.Shared.with_mutex(rt) { mut st =>
+        if st.report_hits.len() > 5000 {
+            st.report_hits = Map.new()
+        }
+        let fresh: Vec<u64> = []
+        if st.report_hits.lookup(who) is .Some(prev) {
+            for t in prev {
+                if now_s >= t && now_s - t < 600 {
+                    fresh.push(t)
+                }
+            }
+        }
+        if fresh.len() >= 30 {
+            st.report_hits.insert(who.clone(), move fresh)
+            true
+        } else {
+            fresh.push(now_s)
+            st.report_hits.insert(who.clone(), move fresh)
+            false
+        }
+    }
+    if rate_blocked {
+        return build_error_json_wire("429 Too Many Requests", "That is a lot of reports at once. Wait ten minutes and try again.", false)
+    }
+
+    let raw_id = sanitize_report_id(extract_json_str(root, "id"))
+    let rid = if !raw_id.is_empty() {
+        raw_id
+    } else {
+        let seed = std.bytes.of_str("${now_ms_clock()}$text")
+        let full_hash = sha256_hex_bytes(seed.view_of())
+        if full_hash.len() >= 12 { full_hash[0..12].clone() } else { full_hash }
+    }
+
+    let game_slug = slugify(extract_json_str(root, "game"), "unknown")
+    let page = truncate_utf8(extract_json_str(root, "page"), 300)
+    let screen = truncate_utf8(extract_json_str(root, "screen"), 300)
+    let agent = truncate_utf8(extract_json_str(root, "agent"), 300)
+    let version = truncate_utf8(extract_json_str(root, "version"), 300)
+    let touch = extract_json_bool(root, "touch")
+    let at_iso = now_iso_utc()
+
+    let line = std.bytes.Bytes.with_capacity(256 + text.len())
+    line.push_str("{\"id\":")
+    push_json_quoted(mut line, rid)
+    line.push_str(",\"shot\":\"\",\"at\":")
+    push_json_quoted(mut line, at_iso)
+    line.push_str(",\"game\":")
+    push_json_quoted(mut line, game_slug)
+    line.push_str(",\"text\":")
+    push_json_quoted(mut line, text)
+    line.push_str(",\"touch\":")
+    line.push_str(if touch { "true" } else { "false" })
+    line.push_str(",\"errors\":[],\"page\":")
+    push_json_quoted(mut line, page)
+    line.push_str(",\"screen\":")
+    push_json_quoted(mut line, screen)
+    line.push_str(",\"agent\":")
+    push_json_quoted(mut line, agent)
+    line.push_str(",\"version\":")
+    push_json_quoted(mut line, version)
+    line.push_str("}\n")
+
+    let reports_path = std.path.join(cfg.state_dir, "reports.jsonl")
+    let needle_tight = "\"id\":\"$rid\""
+    let needle_spaced = "\"id\": \"$rid\""
+
+    let write_outcome: i32 = std.sync.Shared.with_mutex(rt) { _st =>
+        let dir_ok = match try std.sys.Fs.make_dir_all(cfg.state_dir) {
+            .Ok(()) => true,
+            .Err(_) => false,
+        }
+        if !dir_ok {
+            3
+        } else {
+            let existing_opt: Option<str> = try std.sys.Fs.read_text(reports_path)
+            let existing = existing_opt ?? ""
+            if existing.contains(needle_tight) || existing.contains(needle_spaced) {
+                1
+            } else if existing.len() > MAX_REPORT_FILE_BYTES {
+                2
+            } else {
+                let merged = std.bytes.Bytes.with_capacity(existing.len() + line.len())
+                if !existing.is_empty() {
+                    merged.push_str(existing)
+                    if !existing.ends_with("\n") {
+                        merged.push_byte(10)
+                    }
+                }
+                merged.push_bytes(line.view_of())
+                match try std.sys.Fs.write_atomic(reports_path, merged.view_of()) {
+                    .Ok(()) => 0,
+                    .Err(_) => 3,
+                }
+            }
+        }
+    }
+
+    if write_outcome == 1 {
+        let resp = std.bytes.Bytes.with_capacity(96)
+        resp.push_str("{\"ok\":true,\"id\":")
+        push_json_quoted(mut resp, rid)
+        resp.push_str(",\"dedup\":true}")
+        let s = resp.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"dedup\":true}" }
+        return build_json_wire("200 OK", s, false)
+    }
+    if write_outcome == 2 {
+        return build_error_json_wire("507 Insufficient Storage", "Reports are full right now. Try again later.", false)
+    }
+    if write_outcome != 0 {
+        return build_error_json_wire("500 Internal Server Error", "Failed to store report", false)
+    }
+    let resp = std.bytes.Bytes.with_capacity(96)
+    resp.push_str("{\"ok\":true,\"id\":")
+    push_json_quoted(mut resp, rid)
+    resp.push_str("}")
+    let s = resp.to_str() catch { std.Malformed { .. } => "{\"ok\":true}" }
+    build_json_wire("200 OK", s, false)
+}
+
+// -----------------------------------------------------------------------------
+// 16-Worker Concurrent HTTP/1.1 Loop (PoolTasks + Channel<Fd>)
+// -----------------------------------------------------------------------------
+
+priv fn run_http_worker(
+    move rx: std.sync.Receiver<std.os.Fd>,
+    move rt: std.sync.Shared<std.sync.Mutex<SharedRuntime>>,
+    cfg: ServerConfig,
+) needs { std.sys.Net, std.sys.Fs, std.sys.Clock } {
+    let buf = std.bytes.Bytes.with_capacity(8192)
+    let tmp = std.bytes.Bytes.with_capacity(8192)
+
+    loop (handled: u64 = 0) {
+        let conn = rx.recv() catch {
+            std.sync.ChannelClosed { .. } => break
+        }
+        if read_full_http_request(conn, mut buf, mut tmp) is .Some(req) {
+            if req.content_length_err {
+                let wire = build_error_json_wire("400 Bad Request", "Invalid Content-Length", false)
+                let _ = send_all_quiet(conn, wire.view_of())
+            } else if req.body_too_large {
+                let wire = build_error_json_wire("413 Payload Too Large", "Payload too large (max 6 MiB)", false)
+                let _ = send_all_quiet(conn, wire.view_of())
+            } else {
+                match dispatch_request_head(req.head_text) {
+                    .SendWire { bytes } => {
+                        let _ = send_all_quiet(conn, bytes.view_of())
+                    },
+                    .ProxyLiveGame { method, target, headers } => {
+                        proxy_live_game(conn, method, target, headers, req.body_bytes.view_of(), cfg, rt)
+                    },
+                    .ProxyCeOs { method, clean_target, headers } => {
+                        proxy_ce_os(conn, method, clean_target, headers, req.body_bytes.view_of(), cfg)
+                    },
+                    .ServeHealth { head } => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let wire = build_json_wire("200 OK", cat.health_json, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeWellKnown { head } => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let wire = build_json_wire("200 OK", cat.well_known_json, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeListGames { head } => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let wire = build_json_wire("200 OK", cat.list_games_json, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeRootFile { rel_path, content_type, req_path, head } => {
+                        let wire = serve_root_file(RootFileReq {
+                            root_dir: cfg.root_dir.clone(),
+                            rel_path: rel_path,
+                            content_type: content_type,
+                            req_path: req_path,
+                            head_only: head,
+                        })
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeSkillFile { rel_path, head } => {
+                        let wire = serve_skill_file(cfg.root_dir, rel_path, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServePublicStatic { rel_path, raw_path, query, head } => {
+                        let wire = serve_public_static(StaticFileReq {
+                            root_dir: cfg.root_dir.clone(),
+                            rel_path: rel_path,
+                            raw_path: raw_path,
+                            query: query,
+                            head_only: head,
+                        })
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .HandlePostReport { headers } => {
+                        let wire = handle_post_report(headers, req.body_bytes.view_of(), cfg, rt)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .HandlePostRegisterPeer { headers } => {
+                        let auth_hdr = get_header_ci(headers, "authorization")
+                        let token_hdr = get_header_ci(headers, "x-ce-token")
+                        if !is_admin_token_valid(cfg.admin_token, auth_hdr, token_hdr) {
+                            let wire = build_error_json_wire("401 Unauthorized", "Admin authorization required", false)
+                            let _ = send_all_quiet(conn, wire.view_of())
+                        } else {
+                            let wire = build_error_json_wire("501 Not Implemented", "Peer registration requires signed federation flow", false)
+                            let _ = send_all_quiet(conn, wire.view_of())
+                        }
+                    },
+                    .HandlePostMcp => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let body_json = handle_mcp_rpc(req.body_bytes.view_of(), cat)
+                        let wire = build_json_wire("200 OK", body_json, false)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                }
+            }
+        }
+        std.sys.Net.close_quiet(move conn)
+        continue(handled + 1)
+    }
+
+    std.sync.Receiver.release(move rx)
+    std.sync.Shared.release_mutex(move rt)
+}
+
+/// Launch the concurrent Pure Blood 0.0.26 `ce-play-hub` HTTP/1.1 + WebSocket-passthrough server.
+pub fn serve_http(
+    cfg: ServerConfig,
+) -> u8 needs { std.sys.Net, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let addr = std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: cfg.port }
+    let opts = std.sys.ListenOptions { reuse_addr: true, reuse_port: false, backlog: 256 }
+    let listener = std.sys.Net.listen(addr, opts) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("ce-play-hub-blood: failed to bind 127.0.0.1:${cfg.port}")
+            return 1
+        }
+    }
+    let actual_port = std.sys.Net.local_port(listener) catch {
+        std.sys.IoError { .. } => cfg.port,
+    }
+    let banner = "ce-play-hub (play.ce-net.com, $RUNTIME_TAG, ${cfg.workers} workers) listening on http://127.0.0.1:$actual_port\n"
+    std.sys.Stdio.write_out(banner) catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("ce-play-hub-blood: stdout write error")
+    }
+
+    let conn_ch: std.sync.Channel<std.os.Fd> = std.sync.Channel.new(512)
+    let conn_sink = conn_ch.sink()
+    let rt = std.sync.Shared.new_mutex(SharedRuntime {
+        live_open: 0,
+        report_hits: Map.new(),
+    })
+
+    std.sync.Channel.with_receiver(conn_ch) { conn_rx =>
+        scope {
+            let workers: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear()
+            for _w in 0..cfg.workers {
+                let t = fork {
+                    let w_rx = conn_rx.share()
+                    let w_rt = rt.share()
+                    run_http_worker(move w_rx, move w_rt, clone_server_config(cfg))
+                }
+                workers.push_linear(move t)
+            }
+
+            loop (accepted: u64 = 1) {
+                if accepted == 0 {
+                    break
+                }
+                let conn = std.sys.Net.accept(listener) catch {
+                    std.sys.IoError { .. } => continue(accepted + 1),
+                }
+                match conn_sink.send(move conn) {
+                    .Ok(()) => {},
+                    .Err(.Full { item }) => std.sys.Net.close_quiet(move item),
+                    .Err(.Closed { item }) => {
+                        std.sys.Net.close_quiet(move item)
+                        break
+                    },
+                }
+                continue(accepted + 1)
+            }
+
+            std.sync.Sink.close(conn_sink)
+            workers.drain_with { move t =>
+                std.tasks.Task.join_ok(move t)
+            }
+        }
+    }
+
+    std.sync.Sink.release(move conn_sink)
+    std.sync.Channel.close_drain(move conn_ch) { move fd => std.sys.Net.close_quiet(move fd) }
+    std.sync.Shared.release_mutex(move rt)
+    std.sys.Net.close_quiet(move listener)
+    0
+}

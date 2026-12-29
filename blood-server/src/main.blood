@@ -1,0 +1,150 @@
+namespace ce_play_hub_blood
+
+priv fn emit(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("ce-play-hub-blood: stdout write error")
+    }
+}
+
+priv fn env_or(key: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(key) {
+        .Some(v) => if !v.trim().is_empty() { v.trim() } else { fallback.clone() },
+        .None => fallback.clone(),
+    }
+}
+
+priv fn parse_port_allow_zero(raw: str, fallback: u16) -> u16 {
+    let s = raw.trim()
+    if s.is_empty() {
+        return fallback
+    }
+    let v = std.num.parse_u64(s) catch {
+        std.Malformed { .. } => return fallback,
+        std.Overflow { .. } => return fallback,
+    }
+    if v > 65535 {
+        return fallback
+    }
+    v.to_u16()
+}
+
+priv fn parse_bool_flag(raw: str) -> bool {
+    let low = ascii_lower(raw.trim())
+    low == "1" || low == "true" || low == "yes" || low == "on"
+}
+
+priv fn auto_detect_root_dir() -> str needs { std.sys.Fs } {
+    let here = std.sys.Fs.exists("games.json") catch { std.sys.IoError { .. } => false }
+    if here {
+        return "."
+    }
+    let parent = std.sys.Fs.exists("../games.json") catch { std.sys.IoError { .. } => false }
+    if parent {
+        return ".."
+    }
+    "."
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let host = env_or("HOST", "127.0.0.1")
+        let port_str = env_or("PORT", "4195")
+        let root_env = env_or("PLAY_ROOT", "")
+        let root_dir = if !root_env.is_empty() { root_env } else { auto_detect_root_dir() }
+        let state_env = env_or("PLAY_STATE_DIR", "")
+        let dungeon_port_str = env_or("CE_PLAY_DUNGEON_PORT", "8667")
+        let scale_port_str = env_or("CE_SCALE_ROUTER_PORT", "7780")
+        let prefer_scale = parse_bool_flag(env_or("CE_PLAY_PREFER_CE_SCALE", "0"))
+        let os_port_str = env_or("CE_PLAY_OS_PORT", "4198")
+        let admin_token = env_or("CE_PLAY_ADMIN_TOKEN", "")
+        let workers_str = env_or("CE_PLAY_WORKERS", "16")
+
+        let op = if !args.is_empty() { args[0].clone() } else { "serve" }
+        if op == "--help" || op == "-h" || op == "help" {
+            emit("usage: ce-play-hub-blood [serve|health] [--host 127.0.0.1] [--port 4195] [--root DIR] [--state-dir DIR] [--dungeon-port 8667] [--scale-port 7780] [--prefer-ce-scale] [--os-port 4198] [--workers 16]\n")
+            return 0
+        }
+
+        let i: u64 = if op == "serve" || op == "health" { 1 } else { 0 }
+        while i < args.len() {
+            let arg = args[i]
+            if arg == "--host" && i + 1 < args.len() {
+                host = args[i + 1].clone()
+                i += 2
+            } else if arg == "--port" && i + 1 < args.len() {
+                port_str = args[i + 1].clone()
+                i += 2
+            } else if arg == "--root" && i + 1 < args.len() {
+                root_dir = args[i + 1].clone()
+                i += 2
+            } else if arg == "--state-dir" && i + 1 < args.len() {
+                state_env = args[i + 1].clone()
+                i += 2
+            } else if arg == "--dungeon-port" && i + 1 < args.len() {
+                dungeon_port_str = args[i + 1].clone()
+                i += 2
+            } else if arg == "--scale-port" && i + 1 < args.len() {
+                scale_port_str = args[i + 1].clone()
+                i += 2
+            } else if arg == "--prefer-ce-scale" {
+                prefer_scale = true
+                i += 1
+            } else if arg == "--os-port" && i + 1 < args.len() {
+                os_port_str = args[i + 1].clone()
+                i += 2
+            } else if arg == "--workers" && i + 1 < args.len() {
+                workers_str = args[i + 1].clone()
+                i += 2
+            } else {
+                i += 1
+            }
+        }
+
+        let state_dir = if !state_env.is_empty() {
+            state_env
+        } else {
+            std.path.join(root_dir, "state")
+        }
+
+        let workers_raw = std.num.parse_u64(workers_str) catch {
+            std.Malformed { .. } => DEFAULT_WORKERS,
+            std.Overflow { .. } => DEFAULT_WORKERS,
+        }
+        let workers = if workers_raw == 0 {
+            1
+        } else if workers_raw > 64 {
+            64
+        } else {
+            workers_raw
+        }
+
+        if op == "health" {
+            let cat = load_merged_catalog_from_disk(root_dir, state_dir, workers)
+            emit("${cat.health_json}\n")
+            return 0
+        }
+
+        if !is_loopback_host(host) {
+            std.sys.Stdio.eprintln("ce-play-hub-blood: refused non-loopback bind host '$host' (loopback-only policy)")
+            return 2
+        }
+
+        let cfg = ServerConfig {
+            host: host,
+            port: parse_port_allow_zero(port_str, DEFAULT_PORT),
+            root_dir: root_dir,
+            state_dir: state_dir,
+            dungeon_port: parse_port_allow_zero(dungeon_port_str, DEFAULT_DUNGEON_PORT),
+            ce_scale_port: parse_port_allow_zero(scale_port_str, DEFAULT_CE_SCALE_PORT),
+            prefer_ce_scale: prefer_scale,
+            os_port: parse_port_allow_zero(os_port_str, DEFAULT_CE_OS_PORT),
+            admin_token: admin_token,
+            workers: workers,
+        }
+
+        provide { std.tasks.PoolTasks } {
+            return serve_http(cfg)
+        }
+    }
+}

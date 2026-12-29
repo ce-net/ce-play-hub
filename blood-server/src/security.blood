@@ -1,0 +1,420 @@
+namespace ce_play_hub_blood
+
+pub const SERVER_NAME: str = "ce-play-hub"
+pub const SERVER_VERSION: str = "1.0.0"
+pub const RUNTIME_TAG: str = "blood-0.0.26"
+pub const SERVER_BANNER: str = "ce-play-hub-blood/1.0.0 (Pure-Blood-0.0.26)"
+pub const DEFAULT_PORT: u16 = 4195
+pub const DEFAULT_WORKERS: u64 = 16
+pub const DEFAULT_DUNGEON_PORT: u16 = 8667
+pub const DEFAULT_CE_SCALE_PORT: u16 = 7780
+pub const DEFAULT_CE_OS_PORT: u16 = 4198
+pub const MAX_LIVE_CONNECTIONS: u64 = 300
+pub const MAX_POST_BODY_BYTES: u64 = 6291456
+pub const MAX_CE_OS_BODY_BYTES: u64 = 1048576
+pub const MAX_REPORT_FILE_BYTES: u64 = 50000000
+
+// -----------------------------------------------------------------------------
+// ASCII, Hex, Encoding & JSON Utilities
+// -----------------------------------------------------------------------------
+
+pub fn ascii_lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 65 && b <= 90 {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() catch { std.Malformed { .. } => s.clone() }
+}
+
+priv fn hex_val_byte(b: u8) -> Option<u8> {
+    if b >= 48 && b <= 57 { return .Some(b - 48) }
+    if b >= 65 && b <= 70 { return .Some(b - 55) }
+    if b >= 97 && b <= 102 { return .Some(b - 87) }
+    .None
+}
+
+pub fn url_decode(s: str, plus_as_space: bool) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let n = s.len()
+    loop (i: u64 = 0) {
+        if i >= n { break }
+        let b = s.byte(i)
+        if plus_as_space && b == 43 {
+            out.push_byte(32)
+            continue(i + 1)
+        }
+        if b == 37 && i + 2 < n {
+            let hi = hex_val_byte(s.byte(i + 1))
+            let lo = hex_val_byte(s.byte(i + 2))
+            if hi is .Some(h) && lo is .Some(l) {
+                out.push_byte((h * 16) + l)
+                continue(i + 3)
+            }
+        }
+        out.push_byte(b)
+        continue(i + 1)
+    }
+    out.to_str() catch { std.Malformed { .. } => s.clone() }
+}
+
+pub fn push_json_quoted(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte(34)
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 34 {
+            out.push_byte(92)
+            out.push_byte(34)
+        } else if b == 92 {
+            out.push_byte(92)
+            out.push_byte(92)
+        } else if b == 10 {
+            out.push_byte(92)
+            out.push_byte(110)
+        } else if b == 13 {
+            out.push_byte(92)
+            out.push_byte(114)
+        } else if b == 9 {
+            out.push_byte(92)
+            out.push_byte(116)
+        } else if b < 32 {
+            out.push_byte(32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.push_byte(34)
+}
+
+pub fn hex_encode_32(digest: [u8; 32], num_bytes: u64) -> str {
+    let limit = if num_bytes > 32 { 32 } else { num_bytes }
+    let out = std.bytes.Bytes.with_capacity(limit * 2)
+    for i in 0..limit {
+        let b = digest[i]
+        let hi = b >> 4
+        let lo = b & 15
+        out.push_byte(if hi < 10 { 48 + hi } else { 87 + hi })
+        out.push_byte(if lo < 10 { 48 + lo } else { 87 + lo })
+    }
+    out.to_str() catch { std.Malformed { .. } => "00000000" }
+}
+
+pub fn sha256_hex_bytes(data: [u8]) -> str {
+    hex_encode_32(std.crypto.sha256(data), 32)
+}
+
+pub fn sanitize_header_value(raw: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if b == 13 || b == 10 || b == 0 {
+            continue
+        }
+        out.push_byte(b)
+    }
+    let decoded = match try out.to_str() {
+        .Ok(s) => s,
+        .Err(_) => return "invalid",
+    }
+    decoded.trim()
+}
+
+pub fn slugify(raw: str, fallback: str) -> str {
+    let low = ascii_lower(raw.trim())
+    let out = std.bytes.Bytes.with_capacity(48)
+    let prev_dash = true
+    for i in 0..low.len() {
+        if out.len() >= 48 { break }
+        let b = low.byte(i)
+        let is_alnum = (b >= 97 && b <= 122) || (b >= 48 && b <= 57)
+        if is_alnum {
+            out.push_byte(b)
+            prev_dash = false
+        } else if !prev_dash && out.len() < 48 {
+            out.push_byte(45)
+            prev_dash = true
+        }
+    }
+    let s = match try out.to_str() {
+        .Ok(v) => v,
+        .Err(_) => return fallback.clone(),
+    }
+    let trimmed = strip_trailing_dashes(s)
+    if trimmed.is_empty() { fallback.clone() } else { trimmed }
+}
+
+priv fn strip_trailing_dashes(s: str) -> str {
+    let end = s.len()
+    loop (e: u64 = end) {
+        if e == 0 { return "" }
+        if s.byte(e - 1) == 45 {
+            continue(e - 1)
+        }
+        return s[0..e].clone()
+    }
+}
+
+pub fn sanitize_report_id(raw: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(64)
+    for i in 0..raw.len() {
+        if out.len() >= 64 { break }
+        let b = raw.byte(i)
+        let ok = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45
+        if ok {
+            out.push_byte(b)
+        }
+    }
+    match try out.to_str() {
+        .Ok(s) => s,
+        .Err(_) => "report",
+    }
+}
+
+pub fn truncate_utf8(s: str, max_bytes: u64) -> str {
+    if s.len() <= max_bytes {
+        return s.clone()
+    }
+    let cut = s.floor_char_boundary(max_bytes)
+    s[0..cut].clone()
+}
+
+// -----------------------------------------------------------------------------
+// Constant-Time Token Verification & Loopback Guard
+// -----------------------------------------------------------------------------
+
+pub fn is_loopback_host(host: str) -> bool {
+    let h = ascii_lower(host.trim())
+    h == "127.0.0.1" || h == "localhost"
+}
+
+pub fn constant_time_eq(a: str, b: str) -> bool {
+    let alen = a.len()
+    let blen = b.len()
+    let diff: u8 = if alen == blen { 0 } else { 1 }
+    let n = if alen < blen { alen } else { blen }
+    for i in 0..n {
+        diff = diff | (a.byte(i) ^ b.byte(i))
+    }
+    diff == 0 && alen > 0
+}
+
+pub fn is_admin_token_valid(expected: str, auth_hdr: str, x_ce_token: str) -> bool {
+    let exp = expected.trim()
+    if exp.is_empty() {
+        return false
+    }
+    let raw = if !auth_hdr.trim().is_empty() { auth_hdr.trim() } else { x_ce_token.trim() }
+    if raw.is_empty() {
+        return false
+    }
+    let low = ascii_lower(raw)
+    let token = if low.starts_with("bearer ") && raw.len() > 7 {
+        raw[7..raw.len()].trim()
+    } else {
+        raw
+    }
+    constant_time_eq(token, exp)
+}
+
+// -----------------------------------------------------------------------------
+// Fail-Closed Path Traversal & Hidden Dot-File Containment
+// -----------------------------------------------------------------------------
+
+/// Reject `..`, `%2e`, `%2f`, `%5c`, `%00`, double-encoded variants, backslashes, and control bytes
+/// BEFORE any path normalization or filesystem lookup.
+pub fn has_path_traversal(raw_target: str) -> bool {
+    if raw_target.is_empty() {
+        return true
+    }
+    for i in 0..raw_target.len() {
+        let b = raw_target.byte(i)
+        if b < 32 || b == 127 {
+            return true
+        }
+    }
+    let path_only = try {
+        let pos = raw_target.find("?")?
+        raw_target[0..pos].clone()
+    } catch {
+        NotFound { .. } => raw_target.clone(),
+    }
+    let low = ascii_lower(path_only)
+    if low.contains("..")
+        || low.contains("%2e")
+        || low.contains("%2f")
+        || low.contains("%5c")
+        || low.contains("%00")
+        || low.contains("%252e")
+        || low.contains("%252f")
+        || low.contains("%255c")
+        || low.contains("\\")
+    {
+        return true
+    }
+    let dec = ascii_lower(url_decode(path_only, false))
+    if dec.contains("..")
+        || dec.contains("\\")
+        || dec.contains("%2e")
+        || dec.contains("%2f")
+        || dec.contains("%5c")
+        || dec.contains("%00")
+    {
+        return true
+    }
+    for i in 0..dec.len() {
+        let b = dec.byte(i)
+        if b < 32 || b == 127 {
+            return true
+        }
+    }
+    false
+}
+
+/// Returns true if any non-empty path segment begins with `.` (hidden dotfiles like `.env`, `.git`).
+pub fn has_hidden_dot_segment(rel_path: str) -> bool {
+    for seg in rel_path.split("/") {
+        if !seg.is_empty() && seg.starts_with(".") {
+            return true
+        }
+    }
+    false
+}
+
+/// Only `screenshots`, `assets`, and `games` are allowed under `/play-static/` (1:1 with server.py PUBLIC_DIRS).
+pub fn is_public_static_dir(first_segment: str) -> bool {
+    first_segment == "screenshots" || first_segment == "assets" || first_segment == "games"
+}
+
+/// Validate a relative path for `/skills/*` or `/play-static/*`: no traversal, no leading `/`, no dot segments.
+pub fn is_safe_relative_subpath(rel: str) -> bool {
+    if rel.is_empty() || rel.starts_with("/") {
+        return false
+    }
+    if has_path_traversal(rel) || has_hidden_dot_segment(rel) {
+        return false
+    }
+    true
+}
+
+// -----------------------------------------------------------------------------
+// MIME Types & Cache-Control Policy (1:1 with server.py)
+// -----------------------------------------------------------------------------
+
+pub fn mime_type_for_path(path: str) -> str {
+    let low = ascii_lower(path)
+    if low.ends_with(".html") || low.ends_with(".htm") { return "text/html; charset=utf-8" }
+    if low.ends_with(".css") { return "text/css; charset=utf-8" }
+    if low.ends_with(".js") || low.ends_with(".mjs") || low.ends_with(".cjs") { return "application/javascript; charset=utf-8" }
+    if low.ends_with(".json") || low.ends_with(".webmanifest") { return "application/json; charset=utf-8" }
+    if low.ends_with(".md") { return "text/markdown; charset=utf-8" }
+    if low.ends_with(".txt") || low.ends_with("/license") || low.ends_with("/notice") { return "text/plain; charset=utf-8" }
+    if low.ends_with(".webp") { return "image/webp" }
+    if low.ends_with(".png") { return "image/png" }
+    if low.ends_with(".jpg") || low.ends_with(".jpeg") { return "image/jpeg" }
+    if low.ends_with(".gif") { return "image/gif" }
+    if low.ends_with(".svg") { return "image/svg+xml" }
+    if low.ends_with(".ico") { return "image/x-icon" }
+    if low.ends_with(".woff2") { return "font/woff2" }
+    if low.ends_with(".woff") { return "font/woff" }
+    if low.ends_with(".wasm") { return "application/wasm" }
+    if low.ends_with(".mp4") { return "video/mp4" }
+    if low.ends_with(".webm") { return "video/webm" }
+    if low.ends_with(".ogg") || low.ends_with(".oga") { return "audio/ogg" }
+    if low.ends_with(".mp3") { return "audio/mpeg" }
+    if low.ends_with(".wav") { return "audio/wav" }
+    if low.ends_with(".zip") { return "application/zip" }
+    "application/octet-stream"
+}
+
+pub fn cache_control_for_path(req_path: str) -> str {
+    let low = ascii_lower(req_path)
+    if low.starts_with("/screenshots/")
+        || low.starts_with("/play-static/screenshots/")
+        || low.ends_with(".woff2")
+    {
+        return "public, max-age=86400"
+    }
+    if low.starts_with("/assets/")
+        || low.starts_with("/games/")
+        || low.starts_with("/play-static/assets/")
+        || low.starts_with("/play-static/games/")
+    {
+        return "no-cache"
+    }
+    "no-store, must-revalidate"
+}
+
+// -----------------------------------------------------------------------------
+// HTTP/1.1 Wire Response Builders
+// -----------------------------------------------------------------------------
+
+pub fn build_http_wire(
+    status: str,
+    content_type: str,
+    body: [u8],
+    cache_control: str,
+    extra_headers: str,
+    head_only: bool,
+) -> std.bytes.Bytes {
+    let blen = body.len()
+    let cap = if head_only { 512 } else { 512 + blen }
+    let out = std.bytes.Bytes.with_capacity(cap)
+    out.push_str("HTTP/1.1 ")
+    out.push_str(status)
+    out.push_str("\r\nServer: ")
+    out.push_str(SERVER_BANNER)
+    out.push_str("\r\nX-CE-Play-Runtime: ")
+    out.push_str(RUNTIME_TAG)
+    out.push_str("\r\nContent-Type: ")
+    out.push_str(content_type)
+    out.push_str("\r\nContent-Length: ")
+    out.push_u64(blen)
+    out.push_str("\r\nCache-Control: ")
+    out.push_str(cache_control)
+    out.push_str("\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff\r\n")
+    if !extra_headers.is_empty() {
+        out.push_str(extra_headers)
+    }
+    out.push_str("Connection: close\r\n\r\n")
+    if !head_only && blen > 0 {
+        out.push_bytes(body)
+    }
+    out
+}
+
+pub fn build_json_wire(status: str, json_body: str, head_only: bool) -> std.bytes.Bytes {
+    let raw = std.bytes.of_str(json_body)
+    build_http_wire(status, "application/json", raw.view_of(), "no-store, must-revalidate", "", head_only)
+}
+
+pub fn build_error_json_wire(status: str, error_msg: str, head_only: bool) -> std.bytes.Bytes {
+    let buf = std.bytes.Bytes.with_capacity(64 + error_msg.len())
+    buf.push_str("{\"ok\":false,\"error\":")
+    push_json_quoted(mut buf, error_msg)
+    buf.push_str("}")
+    let body = buf.to_str() catch { std.Malformed { .. } => "{\"ok\":false,\"error\":\"Error\"}" }
+    build_json_wire(status, body, head_only)
+}
+
+pub fn build_options_wire() -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(320)
+    out.push_str("HTTP/1.1 204 No Content\r\nServer: ")
+    out.push_str(SERVER_BANNER)
+    out.push_str("\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, X-CE-Token, Mcp-Session-Id\r\nCache-Control: no-store, must-revalidate\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    out
+}
+
+pub fn build_redirect_wire(location: str) -> std.bytes.Bytes {
+    let clean_loc = sanitize_header_value(location)
+    let out = std.bytes.Bytes.with_capacity(256 + clean_loc.len())
+    out.push_str("HTTP/1.1 301 Moved Permanently\r\nServer: ")
+    out.push_str(SERVER_BANNER)
+    out.push_str("\r\nLocation: ")
+    out.push_str(clean_loc)
+    out.push_str("\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store, must-revalidate\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    out
+}

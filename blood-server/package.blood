@@ -1,0 +1,6 @@
+Package {
+    name: "ce_play_hub_blood"
+    version: "1.0.0"
+    entry: "ce_play_hub_blood.main"
+    caps: [.Fs, .Net, .Env, .Stdio, .Clock, .Scheduler]
+}

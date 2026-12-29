@@ -1,0 +1,489 @@
+namespace ce_play_hub_blood
+
+pub struct HttpHeader {
+    pub name: str,
+    pub value: str,
+}
+
+pub struct ParsedRequestHead {
+    pub method: str,
+    pub raw_target: str,
+    pub headers: Vec<HttpHeader>,
+}
+
+pub struct LiveGameTarget {
+    pub game_name: str,
+    pub ce_app: str,
+    pub ce_uri: str,
+    pub stripped_path: str,
+    pub is_websocket: bool,
+}
+
+pub enum RouteDecision {
+    SendWire { bytes: std.bytes.Bytes },
+    ProxyLiveGame {
+        method: str,
+        target: LiveGameTarget,
+        headers: Vec<HttpHeader>,
+    },
+    ProxyCeOs {
+        method: str,
+        clean_target: str,
+        headers: Vec<HttpHeader>,
+    },
+    ServeHealth { head: bool },
+    ServeWellKnown { head: bool },
+    ServeListGames { head: bool },
+    ServeRootFile { rel_path: str, content_type: str, req_path: str, head: bool },
+    ServeSkillFile { rel_path: str, head: bool },
+    ServePublicStatic {
+        rel_path: str,
+        raw_path: str,
+        query: str,
+        head: bool,
+    },
+    HandlePostReport { headers: Vec<HttpHeader> },
+    HandlePostRegisterPeer { headers: Vec<HttpHeader> },
+    HandlePostMcp,
+}
+
+// -----------------------------------------------------------------------------
+// HTTP/1.1 Header Parsing & Utilities
+// -----------------------------------------------------------------------------
+
+pub fn parse_request_head(head_text: str) -> Option<ParsedRequestHead> {
+    let lines = head_text.lines()
+    if lines.is_empty() {
+        return .None
+    }
+    let first = lines[0].trim()
+    let parts = first.split(" ")
+    if parts.len() < 2 {
+        return .None
+    }
+    let method = parts[0].trim()
+    let raw_target = parts[1].trim()
+    if method.is_empty() || raw_target.is_empty() {
+        return .None
+    }
+    let headers: Vec<HttpHeader> = []
+    for idx in 1..lines.len() {
+        let line = lines[idx]
+        let colon = line.find(":") catch { NotFound { .. } => continue }
+        let name = line[0..colon].trim()
+        if name.is_empty() {
+            continue
+        }
+        let value = if colon + 1 < line.len() {
+            line[(colon + 1)..line.len()].trim()
+        } else {
+            ""
+        }
+        headers.push(HttpHeader { name: name, value: value })
+    }
+    .Some(ParsedRequestHead {
+        method: method,
+        raw_target: raw_target,
+        headers: move headers,
+    })
+}
+
+pub fn get_header_ci(headers: Vec<HttpHeader>, name_lower: str) -> str {
+    for h in headers {
+        if ascii_lower(h.name) == name_lower {
+            return h.value.clone()
+        }
+    }
+    ""
+}
+
+pub fn parse_content_length_strict(headers: Vec<HttpHeader>) -> Result<u64, str> {
+    let raw = get_header_ci(headers, "content-length").trim()
+    if raw.is_empty() {
+        return .Ok(0)
+    }
+    let parsed = std.num.parse_u64(raw) catch {
+        std.Malformed { .. } => return .Err("Invalid Content-Length"),
+        std.Overflow { .. } => return .Err("Invalid Content-Length"),
+    }
+    .Ok(parsed)
+}
+
+pub fn split_path_query(raw_target: str) -> (str, str) {
+    let qpos = raw_target.find("?") catch {
+        NotFound { .. } => return (raw_target.clone(), ""),
+    }
+    let p = raw_target[0..qpos].clone()
+    let q = if qpos + 1 < raw_target.len() {
+        raw_target[(qpos + 1)..raw_target.len()].clone()
+    } else {
+        ""
+    }
+    (p, q)
+}
+
+priv fn strip_leading_slashes(s: str) -> str {
+    let n = s.len()
+    loop (i: u64 = 0) {
+        if i >= n { return "" }
+        if s.byte(i) == 47 {
+            continue(i + 1)
+        }
+        return s[i..n].clone()
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Live Capability Game Route Matching & Header Rewriting (ce://dungeon)
+// -----------------------------------------------------------------------------
+
+/// Match `/play-api/dungeon*` or `/dungeon*` identically to `server.py._live_game()`.
+pub fn match_live_game_route(method: str, raw_target: str, headers: Vec<HttpHeader>) -> Option<LiveGameTarget> {
+    if method != "GET" && method != "POST" && method != "HEAD" {
+        return .None
+    }
+    let stripped = if raw_target.starts_with("/play-api") {
+        if raw_target.len() > 9 {
+            raw_target[9..raw_target.len()].clone()
+        } else {
+            ""
+        }
+    } else {
+        raw_target.clone()
+    }
+    if !stripped.starts_with("/") {
+        return .None
+    }
+    let (path_only, _) = split_path_query(stripped)
+    let after_slash = strip_leading_slashes(path_only)
+    let first_seg = try {
+        let sl = after_slash.find("/")?
+        after_slash[0..sl].clone()
+    } catch {
+        NotFound { .. } => after_slash.clone(),
+    }
+    if first_seg != "dungeon" {
+        return .None
+    }
+    let upgrade_val = ascii_lower(get_header_ci(headers, "upgrade"))
+    let is_ws = method == "GET" && upgrade_val.contains("websocket")
+    .Some(LiveGameTarget {
+        game_name: "dungeon",
+        ce_app: "dungeon",
+        ce_uri: "ce://dungeon",
+        stripped_path: stripped,
+        is_websocket: is_ws,
+    })
+}
+
+/// Compute the upstream path when routing through the local `ce-scale` PQC router (`Host: dungeon`):
+/// `/dungeon` -> `/`, `/dungeon/` -> `/`, `/dungeon/release.txt` -> `/release.txt`,
+/// `/dungeon?room=123456` -> `/?room=123456`, `/dungeon/123456/report` -> `/123456/report`.
+pub fn compute_ce_scale_subpath(stripped_path: str, game_name: str) -> str {
+    let prefix = "/$game_name"
+    let plen = prefix.len()
+    let sub = if stripped_path.starts_with(prefix) && stripped_path.len() > plen {
+        stripped_path[plen..stripped_path.len()].clone()
+    } else {
+        "/"
+    }
+    if sub.is_empty() {
+        return "/"
+    }
+    if !sub.starts_with("/") {
+        return "/$sub"
+    }
+    sub
+}
+
+priv fn is_live_forwarded_header(name_lower: str) -> bool {
+    name_lower == "accept"
+        || name_lower == "accept-encoding"
+        || name_lower == "range"
+        || name_lower == "if-none-match"
+        || name_lower == "if-modified-since"
+        || name_lower == "origin"
+        || name_lower == "user-agent"
+        || name_lower == "cf-connecting-ip"
+        || name_lower == "content-type"
+}
+
+/// Build the exact HTTP/1.1 upstream wire request for `ce://dungeon`:
+/// - `via_scale == true`: rewrites path to subpath and sets `Host: dungeon` for `ce-scale` router (`127.0.0.1:7780`).
+/// - `via_scale == false`: keeps `/dungeon/...` and preserves `Host` (or `127.0.0.1:<local_port>`).
+/// - For WebSocket Upgrade: forwards `Connection: Upgrade`, `Upgrade: websocket`, and all `Sec-WebSocket-*` headers!
+pub fn build_live_upstream_request_wire(
+    method: str,
+    target: LiveGameTarget,
+    headers: Vec<HttpHeader>,
+    body: [u8],
+    via_scale: bool,
+    local_port: u16,
+) -> std.bytes.Bytes {
+    let req_path = if via_scale {
+        compute_ce_scale_subpath(target.stripped_path, target.game_name)
+    } else {
+        target.stripped_path.clone()
+    }
+    let client_host = sanitize_header_value(get_header_ci(headers, "host"))
+    let host_hdr = if via_scale {
+        target.ce_app.clone()
+    } else if !client_host.is_empty() {
+        client_host
+    } else {
+        "127.0.0.1:$local_port"
+    }
+
+    let out = std.bytes.Bytes.with_capacity(512 + body.len())
+    out.push_str(method)
+    out.push_str(" ")
+    out.push_str(req_path)
+    out.push_str(" HTTP/1.1\r\nHost: ")
+    out.push_str(host_hdr)
+    out.push_str("\r\n")
+
+    for h in headers {
+        let low = ascii_lower(h.name)
+        if is_live_forwarded_header(low) {
+            let val = sanitize_header_value(h.value)
+            if !val.is_empty() {
+                out.push_str(h.name)
+                out.push_str(": ")
+                out.push_str(val)
+                out.push_str("\r\n")
+            }
+        }
+    }
+
+    if method == "POST" {
+        out.push_str("Content-Length: ")
+        out.push_u64(body.len())
+        out.push_str("\r\n")
+    }
+
+    if target.is_websocket {
+        out.push_str("Connection: Upgrade\r\nUpgrade: websocket\r\n")
+        for h in headers {
+            let low = ascii_lower(h.name)
+            if low.starts_with("sec-websocket-") {
+                let val = sanitize_header_value(h.value)
+                if !val.is_empty() {
+                    out.push_str(h.name)
+                    out.push_str(": ")
+                    out.push_str(val)
+                    out.push_str("\r\n")
+                }
+            }
+        }
+    } else {
+        out.push_str("Connection: close\r\n")
+    }
+
+    out.push_str("\r\n")
+    if !body.is_empty() {
+        out.push_bytes(body)
+    }
+    out
+}
+
+/// Build the HTTP/1.1 upstream wire request for local `ce-os` (`127.0.0.1:4198`).
+pub fn build_ce_os_upstream_request_wire(
+    method: str,
+    clean_target: str,
+    headers: Vec<HttpHeader>,
+    body: [u8],
+    os_port: u16,
+) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(384 + body.len())
+    out.push_str(method)
+    out.push_str(" ")
+    out.push_str(clean_target)
+    out.push_str(" HTTP/1.1\r\nHost: 127.0.0.1:")
+    out.push_u64(os_port.to_u64())
+    out.push_str("\r\nConnection: close\r\n")
+    for h in headers {
+        let low = ascii_lower(h.name)
+        if low == "content-type" || low == "authorization" || low == "cf-connecting-ip" {
+            let val = sanitize_header_value(h.value)
+            if !val.is_empty() {
+                out.push_str(h.name)
+                out.push_str(": ")
+                out.push_str(val)
+                out.push_str("\r\n")
+            }
+        }
+    }
+    if method == "POST" {
+        out.push_str("Content-Length: ")
+        out.push_u64(body.len())
+        out.push_str("\r\n")
+    }
+    out.push_str("\r\n")
+    if !body.is_empty() {
+        out.push_bytes(body)
+    }
+    out
+}
+
+// -----------------------------------------------------------------------------
+// Pure Zero-Effect HTTP/1.1 Request Router (100% Testable in Blood VM!)
+// -----------------------------------------------------------------------------
+
+pub fn dispatch_request_head(head_text: str) -> RouteDecision {
+    let .Some(parsed) = parse_request_head(head_text) else {
+        return .SendWire { bytes: build_error_json_wire("400 Bad Request", "Malformed HTTP/1.1 request line", false) }
+    }
+    let method = parsed.method
+    let raw_target = parsed.raw_target
+    let headers = parsed.headers
+    let is_head = method == "HEAD"
+
+    if method == "OPTIONS" {
+        return .SendWire { bytes: build_options_wire() }
+    }
+
+    // 1. Fail-closed path traversal / control-char guard BEFORE any prefix stripping or lookup
+    if has_path_traversal(raw_target) {
+        return .SendWire { bytes: build_error_json_wire("403 Forbidden", "PathTraversalDenied", is_head) }
+    }
+
+    // 2. Live Capability Proxy: /play-api/dungeon/* and /dungeon/* (GET, POST, HEAD, WebSocket Upgrade)
+    if match_live_game_route(method, raw_target, headers) is .Some(live_target) {
+        return .ProxyLiveGame {
+            method: method,
+            target: live_target,
+            headers: headers,
+        }
+    }
+
+    let (raw_path, query) = split_path_query(raw_target)
+    let decoded_path = url_decode(raw_path, false)
+    if has_path_traversal(decoded_path) {
+        return .SendWire { bytes: build_error_json_wire("403 Forbidden", "PathTraversalDenied", is_head) }
+    }
+
+    // 3. ce-os Proxy: /os, /os/*, /play-api/os, /play-api/os/*
+    let is_os_route = decoded_path == "/os"
+        || decoded_path == "/play-api/os"
+        || decoded_path.starts_with("/os/")
+        || decoded_path.starts_with("/play-api/os/")
+    if is_os_route && (method == "GET" || method == "POST" || is_head) {
+        if decoded_path.contains("@") {
+            return .SendWire { bytes: build_error_json_wire("400 Bad Request", "invalid proxy path", is_head) }
+        }
+        let clean_target = if query.is_empty() { decoded_path.clone() } else { "$decoded_path?$query" }
+        return .ProxyCeOs {
+            method: method,
+            clean_target: clean_target,
+            headers: headers,
+        }
+    }
+
+    // 4. GET & HEAD Routes
+    if method == "GET" || is_head {
+        if decoded_path == "/play-api/health" || decoded_path == "/health" {
+            return .ServeHealth { head: is_head }
+        }
+        if decoded_path == "/.well-known/ce-play.json" {
+            return .ServeWellKnown { head: is_head }
+        }
+        if decoded_path == "/play-api/list_games" {
+            return .ServeListGames { head: is_head }
+        }
+        if decoded_path == "/llms.txt" {
+            return .ServeRootFile {
+                rel_path: "llms.txt",
+                content_type: "text/plain; charset=utf-8",
+                req_path: decoded_path,
+                head: is_head,
+            }
+        }
+        if decoded_path == "/llms-full.txt" {
+            return .ServeRootFile {
+                rel_path: "llms-full.txt",
+                content_type: "text/plain; charset=utf-8",
+                req_path: decoded_path,
+                head: is_head,
+            }
+        }
+        if decoded_path == "/" || decoded_path == "/index.html" || decoded_path == "/store" || decoded_path == "/store/" {
+            return .ServeRootFile {
+                rel_path: "index.html",
+                content_type: "text/html; charset=utf-8",
+                req_path: decoded_path,
+                head: is_head,
+            }
+        }
+        if decoded_path.starts_with("/skills/") {
+            let rel = strip_leading_slashes(decoded_path)
+            if has_hidden_dot_segment(rel) || !is_safe_relative_subpath(rel) {
+                return .SendWire { bytes: build_error_json_wire("403 Forbidden", "PathTraversalDenied", is_head) }
+            }
+            return .ServeSkillFile { rel_path: rel, head: is_head }
+        }
+        if decoded_path.starts_with("/screenshots/") {
+            let rewritten = "/play-static$decoded_path"
+            let rel = strip_leading_slashes(decoded_path)
+            if has_hidden_dot_segment(rel) || !is_safe_relative_subpath(rel) {
+                return .SendWire { bytes: build_error_json_wire("403 Forbidden", "PathTraversalDenied", is_head) }
+            }
+            return .ServePublicStatic {
+                rel_path: rel,
+                raw_path: rewritten,
+                query: query,
+                head: is_head,
+            }
+        }
+        if decoded_path.starts_with("/play-static/") {
+            let after_prefix = if decoded_path.len() > 13 {
+                strip_leading_slashes(decoded_path[13..decoded_path.len()].clone())
+            } else {
+                ""
+            }
+            if after_prefix.is_empty() {
+                return .SendWire { bytes: build_error_json_wire("404 Not Found", "Not found", is_head) }
+            }
+            if has_hidden_dot_segment(after_prefix) {
+                return .SendWire { bytes: build_error_json_wire("403 Forbidden", "HiddenFileDenied", is_head) }
+            }
+            if !is_safe_relative_subpath(after_prefix) {
+                return .SendWire { bytes: build_error_json_wire("403 Forbidden", "PathTraversalDenied", is_head) }
+            }
+            let first_seg = try {
+                let sl = after_prefix.find("/")?
+                after_prefix[0..sl].clone()
+            } catch {
+                NotFound { .. } => after_prefix.clone(),
+            }
+            if !is_public_static_dir(first_seg) {
+                return .SendWire { bytes: build_error_json_wire("404 Not Found", "Not found", is_head) }
+            }
+            return .ServePublicStatic {
+                rel_path: after_prefix,
+                raw_path: decoded_path,
+                query: query,
+                head: is_head,
+            }
+        }
+        return .SendWire { bytes: build_error_json_wire("404 Not Found", "Not found", is_head) }
+    }
+
+    // 5. POST Routes
+    if method == "POST" {
+        if decoded_path == "/play-api/list_games" {
+            return .ServeListGames { head: false }
+        }
+        if decoded_path == "/play-api/report" {
+            return .HandlePostReport { headers: headers }
+        }
+        if decoded_path == "/play-api/register_peer" {
+            return .HandlePostRegisterPeer { headers: headers }
+        }
+        if decoded_path == "/play-api/mcp" {
+            return .HandlePostMcp
+        }
+        return .SendWire { bytes: build_error_json_wire("404 Not Found", "Not found", false) }
+    }
+
+    .SendWire { bytes: build_error_json_wire("405 Method Not Allowed", "Method not allowed", is_head) }
+}

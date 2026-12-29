@@ -1,0 +1,260 @@
+namespace ce_play_hub_blood
+
+pub struct MergedCatalog {
+    pub catalog_sha256: str,
+    pub games_count: u64,
+    pub peers_count: u64,
+    pub list_games_json: str,
+    pub health_json: str,
+    pub well_known_json: str,
+}
+
+priv fn extract_json_str_opt(c: std.json.Cursor, key: str) -> Option<str> {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    if opt is .Some(vc) {
+        let kind = vc.kind() catch { std.json.Bad { .. } => std.json.Kind.Null }
+        if kind == std.json.Kind.Str {
+            return match try vc.as_str() {
+                .Ok(s) => .Some(move s),
+                .Err(_) => .None,
+            }
+        }
+    }
+    .None
+}
+
+priv fn extract_json_str_field(c: std.json.Cursor, key: str) -> str {
+    extract_json_str_opt(c, key) ?? ""
+}
+
+/// Extract raw JSON object strings and their `"id"` fields from the `"games"` array of a JSON document.
+priv fn extract_games_array(doc_bytes: [u8]) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if doc_bytes.is_empty() {
+        return out
+    }
+    let root = std.json.Cursor.new(doc_bytes)
+    let rkind = root.kind() catch { std.json.Bad { .. } => return out }
+    if rkind != std.json.Kind.Object {
+        return out
+    }
+    let gopt = root.opt_field("games") catch { std.json.Bad { .. } => .None }
+    if gopt is .Some(arr) {
+        let akind = arr.kind() catch { std.json.Bad { .. } => std.json.Kind.Null }
+        if akind == std.json.Kind.Array {
+            let iter = arr
+            loop (idx: u64 = 0) {
+                if idx >= 10000 { break }
+                let el = iter.next_elem() catch { std.json.Bad { .. } => .None }
+                let .Some(item) = el else { break }
+                let ikind = item.kind() catch { std.json.Bad { .. } => std.json.Kind.Null }
+                if ikind == std.json.Kind.Object {
+                    let gid = extract_json_str_field(item, "id")
+                    let raw_slice = item.raw() catch { std.json.Bad { .. } => continue(idx + 1) }
+                    let raw_str = std.text.from_utf8_slice(raw_slice) catch { std.Malformed { .. } => continue(idx + 1) }
+                    out.push((gid, raw_str))
+                }
+                continue(idx + 1)
+            }
+        }
+    }
+    out
+}
+
+/// Extract the `"peers"` JSON array verbatim and count its elements.
+priv fn extract_peers_raw(doc_bytes: [u8]) -> (str, u64) {
+    if doc_bytes.is_empty() {
+        return ("[]", 0)
+    }
+    let root = std.json.Cursor.new(doc_bytes)
+    let rkind = root.kind() catch { std.json.Bad { .. } => return ("[]", 0) }
+    if rkind != std.json.Kind.Object {
+        return ("[]", 0)
+    }
+    let popt = root.opt_field("peers") catch { std.json.Bad { .. } => .None }
+    if popt is .Some(arr) {
+        let akind = arr.kind() catch { std.json.Bad { .. } => std.json.Kind.Null }
+        if akind == std.json.Kind.Array {
+            let raw_slice = arr.raw() catch { std.json.Bad { .. } => return ("[]", 0) }
+            let raw_str = std.text.from_utf8_slice(raw_slice) catch { std.Malformed { .. } => "[]" }
+            let iter = arr
+            let count: u64 = 0
+            loop (i: u64 = 0) {
+                if i >= 10000 { break }
+                let el = iter.next_elem() catch { std.json.Bad { .. } => .None }
+                let .Some(_) = el else { break }
+                count += 1
+                continue(i + 1)
+            }
+            return (raw_str, count)
+        }
+    }
+    ("[]", 0)
+}
+
+/// Build `/play-api/health` & `/health` JSON (1:1 with server.py + `"runtime":"blood-0.0.26"`).
+pub fn build_health_json(catalog_sha256: str, games_count: u64, peers_count: u64, workers: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(320)
+    out.push_str("{\"ok\":true,\"service\":\"ce-play-hub\",\"runtime\":\"blood-0.0.26\",\"workers\":")
+    out.push_u64(workers)
+    out.push_str(",\"catalog_sha256\":")
+    push_json_quoted(mut out, catalog_sha256)
+    out.push_str(",\"games\":")
+    out.push_u64(games_count)
+    out.push_str(",\"peers\":")
+    out.push_u64(peers_count)
+    out.push_str(",\"capabilities\":{\"dungeon\":{\"ce_uri\":\"ce://dungeon\",\"public_url\":\"https://play.ce-net.com/play-api/dungeon/\"}}}")
+    out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"service\":\"ce-play-hub\",\"runtime\":\"blood-0.0.26\"}" }
+}
+
+/// Build `/.well-known/ce-play.json` (1:1 with server.py + ce://dungeon capability declaration).
+pub fn build_well_known_json(games_count: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(512)
+    out.push_str("{\"ok\":true,\"schema\":\"ce-dot/play-hub@1\",\"origin\":\"https://play.ce-net.com\",\"games_count\":")
+    out.push_u64(games_count)
+    out.push_str(",\"publishers_supported\":[\"steam\",\"itch\",\"epic\",\"gog\",\"mobile\",\"web\",\"federated\"],\"music_hub\":\"https://music.ce-net.com\",\"mcp_url\":\"https://play.ce-net.com/play-api/mcp\",\"capabilities\":{\"dungeon\":{\"ce_uri\":\"ce://dungeon\",\"public_url\":\"https://play.ce-net.com/play-api/dungeon/\"}}}")
+    out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"schema\":\"ce-dot/play-hub@1\"}" }
+}
+
+/// Pure, zero-effect catalog merge (`games.json` first, then community games from `state/catalog.json`;
+/// `games.json` wins on matching `id`). 100% testable in Blood VM!
+pub fn merge_catalog_bytes(curated_bytes: [u8], state_bytes: [u8], workers: u64) -> MergedCatalog {
+    let sha = sha256_hex_bytes(curated_bytes)
+    let curated = extract_games_array(curated_bytes)
+    let state_games = extract_games_array(state_bytes)
+    let (peers_raw, peers_count) = extract_peers_raw(state_bytes)
+
+    let seen: Set<str> = Set.new()
+    let merged_raw: Vec<str> = []
+    for (gid, raw_obj) in curated {
+        if !gid.is_empty() {
+            let _ = seen.insert(gid.clone())
+        }
+        merged_raw.push(raw_obj.clone())
+    }
+    for (gid, raw_obj) in state_games {
+        if !gid.is_empty() && seen.contains(gid) {
+            continue
+        }
+        merged_raw.push(raw_obj.clone())
+    }
+
+    let total = merged_raw.len()
+    let est_cap: u64 = curated_bytes.len() + state_bytes.len() + 256
+    let list_buf = std.bytes.Bytes.with_capacity(est_cap)
+    list_buf.push_str("{\"ok\":true,\"count\":")
+    list_buf.push_u64(total)
+    list_buf.push_str(",\"games\":[")
+    for i in 0..merged_raw.len() {
+        if i > 0 {
+            list_buf.push_byte(44)
+        }
+        list_buf.push_str(merged_raw[i])
+    }
+    list_buf.push_str("],\"peers\":")
+    list_buf.push_str(peers_raw)
+    list_buf.push_str("}")
+    let list_json = list_buf.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"count\":0,\"games\":[],\"peers\":[]}" }
+
+    MergedCatalog {
+        catalog_sha256: sha.clone(),
+        games_count: total,
+        peers_count: peers_count,
+        list_games_json: list_json,
+        health_json: build_health_json(sha, total, peers_count, workers),
+        well_known_json: build_well_known_json(total),
+    }
+}
+
+/// Load `games.json` and `state/catalog.json` cleanly (never overwrites existing state on read).
+pub fn load_merged_catalog_from_disk(root_dir: str, state_dir: str, workers: u64) -> MergedCatalog needs { std.sys.Fs } {
+    let curated_path = std.path.join(root_dir, "games.json")
+    let state_path = std.path.join(state_dir, "catalog.json")
+    let curated_bytes = std.sys.Fs.read(curated_path) catch {
+        std.sys.IoError { .. } => std.bytes.of_str("{\"games\":[]}"),
+    }
+    let state_bytes = std.sys.Fs.read(state_path) catch {
+        std.sys.IoError { .. } => std.bytes.of_str("{\"games\":[],\"peers\":[]}"),
+    }
+    merge_catalog_bytes(curated_bytes.view_of(), state_bytes.view_of(), workers)
+}
+
+/// Handle JSON-RPC 2.0 `POST /play-api/mcp` requests (1:1 parity for initialize, tools/list, tools/call).
+pub fn handle_mcp_rpc(body_bytes: [u8], catalog: MergedCatalog) -> str {
+    let root = std.json.Cursor.new(body_bytes)
+    let rkind = root.kind() catch {
+        std.json.Bad { .. } => return "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Invalid JSON\"}}",
+    }
+    if rkind != std.json.Kind.Object {
+        return "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"JSON object required\"}}"
+    }
+    let id_raw = try {
+        let opt = root.opt_field("id")?
+        if opt is .Some(ic) {
+            let rb = ic.raw()?
+            std.text.from_utf8_slice(rb) catch { std.Malformed { .. } => "null" }
+        } else { "null" }
+    } catch { std.json.Bad { .. } => "null" }
+
+    let method = extract_json_str_field(root, "method")
+    if method == "initialize" {
+        let proto = try {
+            let popt = root.opt_field("params")?
+            if popt is .Some(pc) {
+                let pv = extract_json_str_field(pc, "protocolVersion")
+                if !pv.is_empty() { pv } else { "2024-11-05" }
+            } else { "2024-11-05" }
+        } catch { std.json.Bad { .. } => "2024-11-05" }
+        let out = std.bytes.Bytes.with_capacity(512)
+        out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+        out.push_str(id_raw)
+        out.push_str(",\"result\":{\"protocolVersion\":")
+        push_json_quoted(mut out, proto)
+        out.push_str(",\"capabilities\":{\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"ce-play-publisher-mcp\",\"version\":\"1.0.0\",\"runtime\":\"blood-0.0.26\",\"websiteUrl\":\"https://play.ce-net.com\"}}}")
+        return out.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":{}}" }
+    }
+
+    if method == "tools/list" {
+        let out = std.bytes.Bytes.with_capacity(1400)
+        out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+        out.push_str(id_raw)
+        out.push_str(",\"result\":{\"tools\":[{\"name\":\"list_games\",\"description\":\"List all free open-source games & entertainment on play.ce-net.com\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"get_starter_guide\",\"description\":\"Fetch play.ce-net.com llms.txt onboarding guide, SKILL.md install command & starter zip API\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}}")
+        return out.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":{\"tools\":[]}}" }
+    }
+
+    if method == "tools/call" {
+        let tool_name_opt: Option<str> = try {
+            let popt = root.opt_field("params")?
+            if popt is .Some(pc) { extract_json_str_opt(pc, "name") } else { .None }
+        } catch { std.json.Bad { .. } => .None }
+        let tool_name = tool_name_opt ?? "unknown"
+        let res_json = if tool_name == "list_games" {
+            catalog.list_games_json.clone()
+        } else if tool_name == "get_starter_guide" {
+            "{\"ok\":true,\"llms_txt\":\"https://play.ce-net.com/llms.txt\",\"llms_full_txt\":\"https://play.ce-net.com/llms-full.txt\",\"skill_md\":\"https://play.ce-net.com/skills/ce-game-builder/SKILL.md\",\"starter_zip_endpoint\":\"POST https://play.ce-net.com/play-api/download_game_starter_zip\",\"harmony_mcp\":\"https://music.ce-net.com/mcp\",\"dungeon_capability\":\"ce://dungeon\"}"
+        } else {
+            let eb = std.bytes.Bytes.with_capacity(96)
+            eb.push_str("{\"ok\":false,\"error\":")
+            push_json_quoted(mut eb, "Unknown tool: $tool_name")
+            eb.push_str("}")
+            eb.to_str() catch { std.Malformed { .. } => "{\"ok\":false,\"error\":\"Unknown tool\"}" }
+        }
+        let out = std.bytes.Bytes.with_capacity(res_json.len() * 2 + 256)
+        out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+        out.push_str(id_raw)
+        out.push_str(",\"result\":{\"content\":[{\"type\":\"text\",\"text\":")
+        push_json_quoted(mut out, res_json)
+        out.push_str("}],\"structuredContent\":")
+        out.push_str(res_json)
+        out.push_str("}}")
+        return out.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":{}}" }
+    }
+
+    let err = std.bytes.Bytes.with_capacity(192)
+    err.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+    err.push_str(id_raw)
+    err.push_str(",\"error\":{\"code\":-32601,\"message\":")
+    push_json_quoted(mut err, "Unknown method: $method")
+    err.push_str("}}")
+    err.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32601,\"message\":\"Unknown method\"}}" }
+}

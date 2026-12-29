@@ -1,0 +1,330 @@
+namespace ce_play_hub_blood
+
+priv fn wire_str(b: std.bytes.Bytes) -> str {
+    b.to_str() catch { std.Malformed { .. } => "<invalid-utf8>" }
+}
+
+// -----------------------------------------------------------------------------
+// 1. Fail-Closed Path Traversal & Hidden Dot-File Containment Tests
+// -----------------------------------------------------------------------------
+
+test "01_path_traversal_blocks_dotdot_encoded_backslash_and_control_chars" {
+    assert(has_path_traversal("/play-static/../../etc/passwd"))
+    assert(has_path_traversal("/play-static/%2e%2e/%2e%2e/etc/passwd"))
+    assert(has_path_traversal("/play-static/%2E%2E/server.py"))
+    assert(has_path_traversal("/play-static/%252e%252e/server.py"))
+    assert(has_path_traversal("/play-static/assets\\..\\server.py"))
+    assert(has_path_traversal("/play-static/assets/%00index.html"))
+    assert(has_path_traversal("/play-static/assets/foo\r\nEvil: 1"))
+    assert(!has_path_traversal("/play-static/assets/site.css"))
+    assert(!has_path_traversal("/play-api/dungeon/release.txt?v=1"))
+}
+
+test "02_hidden_dot_files_and_non_public_dirs_rejected_fail_closed" {
+    assert(has_hidden_dot_segment("assets/.env"))
+    assert(has_hidden_dot_segment(".git/config"))
+    assert(has_hidden_dot_segment("screenshots/.DS_Store"))
+    assert(!has_hidden_dot_segment("assets/site.css"))
+    assert(!has_hidden_dot_segment("screenshots/the-dungeon-1.webp"))
+
+    assert(is_public_static_dir("screenshots"))
+    assert(is_public_static_dir("assets"))
+    assert(is_public_static_dir("games"))
+    assert(!is_public_static_dir("state"))
+    assert(!is_public_static_dir("skills"))
+    assert(!is_public_static_dir("blood-server"))
+}
+
+test "03_router_rejects_traversal_dotfiles_and_non_public_static_with_403_or_404" {
+    let r1 = dispatch_request_head("GET /play-static/../../etc/passwd HTTP/1.1\r\nHost: play.ce-net.com")
+    if r1 is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 403 Forbidden"))
+        assert(txt.contains("PathTraversalDenied"))
+    } else {
+        assert(false)
+    }
+
+    let r2 = dispatch_request_head("GET /play-static/assets/.env HTTP/1.1\r\nHost: play.ce-net.com")
+    if r2 is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 403 Forbidden"))
+        assert(txt.contains("HiddenFileDenied"))
+    } else {
+        assert(false)
+    }
+
+    let r3 = dispatch_request_head("GET /play-static/state/catalog.json HTTP/1.1\r\nHost: play.ce-net.com")
+    if r3 is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 404 Not Found"))
+    } else {
+        assert(false)
+    }
+
+    let r4 = dispatch_request_head("GET /skills/.secret.md HTTP/1.1\r\nHost: play.ce-net.com")
+    if r4 is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 403 Forbidden"))
+    } else {
+        assert(false)
+    }
+
+    let r5 = dispatch_request_head("GET /play-api/dungeon/../../etc/passwd HTTP/1.1\r\nHost: play.ce-net.com")
+    if r5 is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 403 Forbidden"))
+        assert(txt.contains("PathTraversalDenied"))
+    } else {
+        assert(false)
+    }
+}
+
+// -----------------------------------------------------------------------------
+// 2. Live Capability Proxy Route Parsing & Header Rewriting (ce://dungeon)
+// -----------------------------------------------------------------------------
+
+test "04_live_dungeon_route_parsing_matches_play_api_and_direct_for_get_post_ws" {
+    let d1 = dispatch_request_head("GET /play-api/dungeon/release.txt HTTP/1.1\r\nHost: play.ce-net.com")
+    if d1 is .ProxyLiveGame { method, target, .. } {
+        assert(method == "GET")
+        assert(target.game_name == "dungeon")
+        assert(target.ce_app == "dungeon")
+        assert(target.ce_uri == "ce://dungeon")
+        assert(target.stripped_path == "/dungeon/release.txt")
+        assert(!target.is_websocket)
+    } else {
+        assert(false)
+    }
+
+    let d2 = dispatch_request_head("POST /play-api/dungeon/123456/report HTTP/1.1\r\nHost: play.ce-net.com\r\nContent-Type: application/json")
+    if d2 is .ProxyLiveGame { method, target, .. } {
+        assert(method == "POST")
+        assert(target.stripped_path == "/dungeon/123456/report")
+        assert(!target.is_websocket)
+    } else {
+        assert(false)
+    }
+
+    let d3 = dispatch_request_head("GET /dungeon/ws?room=123456 HTTP/1.1\r\nHost: play.ce-net.com\r\nUpgrade: WebSocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: abc123==\r\nSec-WebSocket-Version: 13")
+    if d3 is .ProxyLiveGame { method, target, .. } {
+        assert(method == "GET")
+        assert(target.stripped_path == "/dungeon/ws?room=123456")
+        assert(target.is_websocket)
+    } else {
+        assert(false)
+    }
+
+    let d4 = dispatch_request_head("GET /play-api-evil/dungeon/release.txt HTTP/1.1\r\nHost: play.ce-net.com")
+    if d4 is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 404 Not Found"))
+    } else {
+        assert(false)
+    }
+}
+
+test "05_capability_header_rewrite_for_local_vs_distributed_ce_scale_host_dungeon" {
+    assert(compute_ce_scale_subpath("/dungeon", "dungeon") == "/")
+    assert(compute_ce_scale_subpath("/dungeon/", "dungeon") == "/")
+    assert(compute_ce_scale_subpath("/dungeon/release.txt", "dungeon") == "/release.txt")
+    assert(compute_ce_scale_subpath("/dungeon/123456/report", "dungeon") == "/123456/report")
+    assert(compute_ce_scale_subpath("/dungeon?mode=dream", "dungeon") == "/?mode=dream")
+
+    let raw_head = "GET /play-api/dungeon/release.txt HTTP/1.1\r\nHost: play.ce-net.com\r\nOrigin: https://play.ce-net.com\r\nCookie: secret=should-not-forward\r\nAuthorization: Bearer private-token\r\nCf-Connecting-Ip: 203.0.113.7"
+    let .Some(parsed) = parse_request_head(raw_head) else {
+        assert(false)
+        return
+    }
+    let .Some(target) = match_live_game_route(parsed.method, parsed.raw_target, parsed.headers) else {
+        assert(false)
+        return
+    }
+    let empty: Vec<u8> = []
+
+    // Distributed ce-scale mode -> Host: dungeon + subpath /release.txt, sensitive headers stripped!
+    let scale_wire = build_live_upstream_request_wire("GET", target, parsed.headers, empty.view_of(), true, 8667)
+    let scale_txt = wire_str(scale_wire)
+    assert(scale_txt.starts_with("GET /release.txt HTTP/1.1\r\nHost: dungeon\r\n"))
+    assert(scale_txt.contains("Cf-Connecting-Ip: 203.0.113.7\r\n"))
+    assert(scale_txt.contains("Connection: close\r\n"))
+    assert(!scale_txt.contains("Cookie:"))
+    assert(!scale_txt.contains("Authorization:"))
+
+    // Co-located local mode -> keeps /dungeon/release.txt + client Host
+    let local_wire = build_live_upstream_request_wire("GET", target, parsed.headers, empty.view_of(), false, 8667)
+    let local_txt = wire_str(local_wire)
+    assert(local_txt.starts_with("GET /dungeon/release.txt HTTP/1.1\r\nHost: play.ce-net.com\r\n"))
+}
+
+test "06_websocket_upstream_header_rewrite_preserves_sec_websocket_and_upgrade" {
+    let raw_head = "GET /play-api/dungeon/ws HTTP/1.1\r\nHost: play.ce-net.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: dungeon-v1"
+    let .Some(parsed) = parse_request_head(raw_head) else {
+        assert(false)
+        return
+    }
+    let .Some(target) = match_live_game_route(parsed.method, parsed.raw_target, parsed.headers) else {
+        assert(false)
+        return
+    }
+    let empty: Vec<u8> = []
+    let wire = build_live_upstream_request_wire("GET", target, parsed.headers, empty.view_of(), true, 8667)
+    let txt = wire_str(wire)
+    assert(txt.starts_with("GET /ws HTTP/1.1\r\nHost: dungeon\r\n"))
+    assert(txt.contains("Connection: Upgrade\r\nUpgrade: websocket\r\n"))
+    assert(txt.contains("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"))
+    assert(txt.contains("Sec-WebSocket-Version: 13\r\n"))
+    assert(txt.contains("Sec-WebSocket-Protocol: dungeon-v1\r\n"))
+}
+
+test "07_post_upstream_header_rewrite_attaches_content_length_and_payload" {
+    let raw_head = "POST /play-api/dungeon/123456/report HTTP/1.1\r\nHost: play.ce-net.com\r\nContent-Type: application/json"
+    let .Some(parsed) = parse_request_head(raw_head) else {
+        assert(false)
+        return
+    }
+    let .Some(target) = match_live_game_route(parsed.method, parsed.raw_target, parsed.headers) else {
+        assert(false)
+        return
+    }
+    let payload = std.bytes.of_str("{\"room\":\"123456\",\"note\":\"slide stuck\"}")
+    let wire = build_live_upstream_request_wire("POST", target, parsed.headers, payload.view_of(), false, 8667)
+    let txt = wire_str(wire)
+    assert(txt.starts_with("POST /dungeon/123456/report HTTP/1.1\r\n"))
+    assert(txt.contains("Content-Type: application/json\r\n"))
+    assert(txt.contains("Content-Length: 38\r\n"))
+    assert(txt.ends_with("\r\n\r\n{\"room\":\"123456\",\"note\":\"slide stuck\"}"))
+}
+
+// -----------------------------------------------------------------------------
+// 3. Health, .well-known/ce-play.json & Merged Catalog Tests
+// -----------------------------------------------------------------------------
+
+test "08_catalog_merge_keeps_curated_first_overrides_dupes_and_builds_health_and_well_known" {
+    let curated = std.bytes.of_str("{\"games\":[{\"id\":\"spacegame\",\"play_url\":\"/curated\"},{\"id\":\"the-dungeon\",\"play_url\":\"https://play.ce-net.com/play-api/dungeon/\"}]}")
+    let state = std.bytes.of_str("{\"games\":[{\"id\":\"spacegame\",\"play_url\":\"/stale\"},{\"id\":\"community-one\",\"title\":\"Community\"}],\"peers\":[{\"id\":\"music\"}]}")
+
+    let merged = merge_catalog_bytes(curated.view_of(), state.view_of(), 16)
+    assert(merged.games_count == 3)
+    assert(merged.peers_count == 1)
+    assert(merged.catalog_sha256.len() == 64)
+
+    assert(merged.list_games_json.contains("\"ok\":true,\"count\":3"))
+    assert(merged.list_games_json.contains("\"play_url\":\"/curated\""))
+    assert(!merged.list_games_json.contains("\"play_url\":\"/stale\""))
+    assert(merged.list_games_json.contains("\"id\":\"community-one\""))
+    assert(merged.list_games_json.contains("\"peers\":[{\"id\":\"music\"}]"))
+
+    assert(merged.health_json.contains("\"ok\":true,\"service\":\"ce-play-hub\",\"runtime\":\"blood-0.0.26\""))
+    assert(merged.health_json.contains("\"games\":3,\"peers\":1"))
+
+    assert(merged.well_known_json.contains("\"schema\":\"ce-dot/play-hub@1\""))
+    assert(merged.well_known_json.contains("\"games_count\":3"))
+    assert(merged.well_known_json.contains("\"capabilities\":{\"dungeon\":{\"ce_uri\":\"ce://dungeon\",\"public_url\":\"https://play.ce-net.com/play-api/dungeon/\"}}"))
+}
+
+// -----------------------------------------------------------------------------
+// 4. Static Routes, HEAD, OPTIONS, MIME Types, Admin Auth, ce-os & MCP Tests
+// -----------------------------------------------------------------------------
+
+test "09_standard_routes_dispatch_cleanly_for_get_head_post_and_options" {
+    assert(dispatch_request_head("GET /play-api/health HTTP/1.1") is .ServeHealth { head: false })
+    assert(dispatch_request_head("HEAD /health HTTP/1.1") is .ServeHealth { head: true })
+    assert(dispatch_request_head("GET /.well-known/ce-play.json HTTP/1.1") is .ServeWellKnown { head: false })
+    assert(dispatch_request_head("GET /play-api/list_games HTTP/1.1") is .ServeListGames { head: false })
+    assert(dispatch_request_head("POST /play-api/list_games HTTP/1.1") is .ServeListGames { head: false })
+    assert(dispatch_request_head("GET / HTTP/1.1") is .ServeRootFile { rel_path: "index.html", head: false, .. })
+    assert(dispatch_request_head("HEAD /store HTTP/1.1") is .ServeRootFile { rel_path: "index.html", head: true, .. })
+    assert(dispatch_request_head("GET /llms.txt HTTP/1.1") is .ServeRootFile { rel_path: "llms.txt", .. })
+    assert(dispatch_request_head("GET /llms-full.txt HTTP/1.1") is .ServeRootFile { rel_path: "llms-full.txt", .. })
+    assert(dispatch_request_head("GET /skills/ce-game-builder/SKILL.md HTTP/1.1") is .ServeSkillFile { rel_path: "skills/ce-game-builder/SKILL.md", head: false })
+    assert(dispatch_request_head("GET /screenshots/the-dungeon-1.webp HTTP/1.1") is .ServePublicStatic { rel_path: "screenshots/the-dungeon-1.webp", .. })
+    assert(dispatch_request_head("GET /play-static/assets/site.css HTTP/1.1") is .ServePublicStatic { rel_path: "assets/site.css", .. })
+    assert(dispatch_request_head("POST /play-api/report HTTP/1.1") is .HandlePostReport { .. })
+    assert(dispatch_request_head("POST /play-api/register_peer HTTP/1.1") is .HandlePostRegisterPeer { .. })
+    assert(dispatch_request_head("POST /play-api/mcp HTTP/1.1") is .HandlePostMcp)
+    assert(dispatch_request_head("GET /play-api/os/status?x=1 HTTP/1.1") is .ProxyCeOs { method: "GET", clean_target: "/play-api/os/status?x=1", .. })
+
+    let opt = dispatch_request_head("OPTIONS /play-api/health HTTP/1.1")
+    if opt is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 204 No Content"))
+    } else {
+        assert(false)
+    }
+
+    let unk = dispatch_request_head("GET /does-not-exist-anywhere HTTP/1.1")
+    if unk is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 404 Not Found"))
+        assert(txt.contains("{\"ok\":false,\"error\":\"Not found\"}"))
+    } else {
+        assert(false)
+    }
+
+    let bad_os = dispatch_request_head("GET /play-api/os/user@evil.com HTTP/1.1")
+    if bad_os is .SendWire { bytes } {
+        let txt = wire_str(bytes)
+        assert(txt.starts_with("HTTP/1.1 400 Bad Request"))
+    } else {
+        assert(false)
+    }
+}
+
+test "10_mime_types_cache_control_head_wire_loopback_and_admin_auth" {
+    assert(mime_type_for_path("index.html") == "text/html; charset=utf-8")
+    assert(mime_type_for_path("assets/site.css") == "text/css; charset=utf-8")
+    assert(mime_type_for_path("assets/site.js") == "application/javascript; charset=utf-8")
+    assert(mime_type_for_path("screenshots/the-dungeon-1.webp") == "image/webp")
+    assert(mime_type_for_path("assets/anybody.woff2") == "font/woff2")
+    assert(mime_type_for_path("skills/ce-game-builder/SKILL.md") == "text/markdown; charset=utf-8")
+    assert(mime_type_for_path("bin/mod.wasm") == "application/wasm")
+
+    assert(cache_control_for_path("/play-static/screenshots/a.webp") == "public, max-age=86400")
+    assert(cache_control_for_path("/play-static/assets/anybody.woff2") == "public, max-age=86400")
+    assert(cache_control_for_path("/play-static/assets/site.js") == "no-cache")
+    assert(cache_control_for_path("/play-api/health") == "no-store, must-revalidate")
+
+    // HEAD response must preserve exact Content-Length while omitting body bytes
+    let head_wire = wire_str(build_json_wire("200 OK", "{\"ok\":true}", true))
+    assert(head_wire.contains("Content-Length: 11\r\n"))
+    assert(head_wire.ends_with("\r\n\r\n"))
+
+    assert(is_loopback_host("127.0.0.1"))
+    assert(is_loopback_host("localhost"))
+    assert(!is_loopback_host("0.0.0.0"))
+
+    assert(!is_admin_token_valid("", "Bearer abc", ""))
+    assert(is_admin_token_valid("secret-42", "Bearer secret-42", ""))
+    assert(is_admin_token_valid("secret-42", "", "secret-42"))
+    assert(!is_admin_token_valid("secret-42", "Bearer wrong", ""))
+    assert(sanitize_header_value("ok\r\nInjected: 1") == "okInjected: 1")
+    assert(slugify("The Dungeon 0.2!", "game") == "the-dungeon-0-2")
+}
+
+test "11_mcp_jsonrpc_and_strict_content_length_parsing" {
+    let curated = std.bytes.of_str("{\"games\":[{\"id\":\"the-dungeon\"}]}")
+    let empty_st = std.bytes.of_str("{\"games\":[],\"peers\":[]}")
+    let cat = merge_catalog_bytes(curated.view_of(), empty_st.view_of(), 16)
+
+    let init_req = std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\"}}")
+    let init_res = handle_mcp_rpc(init_req.view_of(), cat)
+    assert(init_res.contains("\"ce-play-publisher-mcp\""))
+    assert(init_res.contains("\"blood-0.0.26\""))
+
+    let call_req = std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_games\"}}")
+    let call_res = handle_mcp_rpc(call_req.view_of(), cat)
+    assert(call_res.contains("\"the-dungeon\""))
+
+    let .Some(ok_head) = parse_request_head("POST /play-api/report HTTP/1.1\r\nContent-Length: 42") else {
+        assert(false)
+        return
+    }
+    assert(parse_content_length_strict(ok_head.headers) is .Ok(42))
+
+    let .Some(bad_head) = parse_request_head("POST /play-api/report HTTP/1.1\r\nContent-Length: not-a-number") else {
+        assert(false)
+        return
+    }
+    assert(parse_content_length_strict(bad_head.headers) is .Err(_))
+}
