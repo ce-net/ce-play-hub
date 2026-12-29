@@ -43,7 +43,7 @@
   },
   {
    "id": "the-dungeon",
-   "version": "0.2.0",
+   "version": "0.5.0",
    "title": "The Dungeon",
    "tagline": "A drowned Poolrooms dungeon of white tile, water slides, and no map — solo or 6-digit co-op in Dream and Nightmare modes.",
    "category": "action",
@@ -82,7 +82,7 @@
     "ipad",
     "switch"
    ],
-   "description": "Ride rushing water slides down through shifting white-tile Poolrooms with no map. Jump straight in with 1-click solo start or share a 6-digit code for co-op across Dream and Nightmare modes. Features Vitruvian procedural rooms and the /complex generator, real-time Harmony spatial audio, Ctrl+B in-game screenshot bug reporting, and support for desktop, Safari/iPad, phones, and Switch controllers.",
+   "description": "Ride rushing water slides down through shifting white-tile Poolrooms with no map. Jump straight in with 1-click solo start or share a 6-digit code for co-op across Dream and Nightmare modes. Wave 5 Pure Blood (v0.5.0) adds Pure Blood 0.0.26 WASM world, HUD, VFX and Harmony spatial audio kernels, off-thread room streaming, tactile 3D-UI controls, Vitruvian procedural rooms and /complex, Ctrl+B screenshot bug reporting, and smooth play across desktop, Safari/iPad, phones, and Switch controllers.",
    "price": "FREE"
   },
   {
