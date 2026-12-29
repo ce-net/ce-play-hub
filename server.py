@@ -119,9 +119,18 @@ def _all_games(st: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 _MAX_PROXY_BODY = 1 * 1024 * 1024
-# Games with a live server of their own, hosted here: first part of the path -> its port on this machine. The whole
-# connection is passed through, so web sockets work. The game's server serves everything below that path itself.
+# Games with a live server/capability of their own: first part of the path -> local port (0-hop when co-located)
+# or underlying ce://<app> capability over the local ce-scale PQC router (when distributed across mesh nodes).
 LIVE_GAMES = {"dungeon": 8667}
+LIVE_CAP_GAMES = {
+    "dungeon": {
+        "ce_uri": "ce://dungeon",
+        "ce_app": "dungeon",
+        "local_port": 8667,
+    }
+}
+_CE_SCALE_ROUTER_PORT = int(os.environ.get("CE_SCALE_ROUTER_PORT", "7780"))
+_PREFER_CE_SCALE = os.environ.get("CE_PLAY_PREFER_CE_SCALE", "0") == "1"
 _LIVE_OPEN = threading.BoundedSemaphore(300)
 
 
@@ -570,16 +579,39 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         if not _LIVE_OPEN.acquire(blocking=False):
             self.send_error(503, "Too many players right now")
             return True
-        try:
-            up = socket.create_connection(("127.0.0.1", port), timeout=10)
-        except OSError:
+        cap_cfg = LIVE_CAP_GAMES.get(name)
+        via_scale = False
+        up = None
+        targets = []
+        if cap_cfg and _PREFER_CE_SCALE:
+            targets.append(("scale", _CE_SCALE_ROUTER_PORT))
+        targets.append(("local", port))
+        if cap_cfg and not _PREFER_CE_SCALE:
+            targets.append(("scale", _CE_SCALE_ROUTER_PORT))
+        for mode, tport in targets:
+            try:
+                up = socket.create_connection(("127.0.0.1", tport), timeout=10)
+                via_scale = (mode == "scale")
+                break
+            except OSError:
+                continue
+        if up is None:
             _LIVE_OPEN.release()
             self.send_error(502, "The game is starting. Try again in a minute.")
             return True
         try:
             live = method == "GET" and "websocket" in (self.headers.get("Upgrade") or "").lower()
-            keep = ("Host", "Accept", "Accept-Encoding", "Range", "If-None-Match", "If-Modified-Since", "Origin", "User-Agent", "Cf-Connecting-Ip", "Content-Type")
-            head = [f"{method} {path} HTTP/1.1"] + [f"{k}: {self.headers[k]}" for k in keep if self.headers.get(k)]
+            keep = ("Accept", "Accept-Encoding", "Range", "If-None-Match", "If-Modified-Since", "Origin", "User-Agent", "Cf-Connecting-Ip", "Content-Type")
+            if via_scale and cap_cfg:
+                subpath = path[len("/" + name):] or "/"
+                if not subpath.startswith("/"):
+                    subpath = "/" + subpath
+                req_path = subpath
+                host_hdr = cap_cfg["ce_app"]
+            else:
+                req_path = path
+                host_hdr = self.headers.get("Host") or f"127.0.0.1:{port}"
+            head = [f"{method} {req_path} HTTP/1.1", f"Host: {host_hdr}"] + [f"{k}: {self.headers[k]}" for k in keep if self.headers.get(k)]
             if method == "POST":
                 head.append(f"Content-Length: {len(body)}")
             if live:
@@ -704,6 +736,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 "ok": True, "schema": "ce-dot/play-hub@1", "origin": "https://play.ce-net.com",
                 "games_count": len(_all_games(st)), "publishers_supported": ["steam", "itch", "epic", "gog", "mobile", "web", "federated"],
                 "music_hub": "https://music.ce-net.com", "mcp_url": "https://play.ce-net.com/play-api/mcp",
+                "capabilities": {k: {"ce_uri": v["ce_uri"], "public_url": f"https://play.ce-net.com/play-api/{k}/"} for k, v in LIVE_CAP_GAMES.items()},
             })
             return
         if parsed.path == "/play-api/list_games":
