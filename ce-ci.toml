@@ -1,0 +1,68 @@
+# CE-Net Blood-Native CI Pipeline Manifest for ce-play-hub (play.ce-net.com / ce://games)
+# Mode: Native Pure Blood 0.0.26 CI (zero GitHub Actions dependency)
+
+schema_version = 1
+
+[pipeline]
+name = "ce-play-hub"
+repo = "ce://git/leif/ce-play-hub"
+default_branch = "main"
+submodules = false
+
+[shadow]
+mode = "native"
+required_consecutive_matches = 0
+compare_artifacts = true
+
+[placement]
+require_host_room_admission = true
+disallow_nodes = ["macbook"]
+cleanup_scratch_on_exit = true
+
+[capabilities]
+submit = "ci.run:submit"
+execute = "ci.run:execute"
+read = "ci.run:read"
+forge_read = "git.repo:read"
+forge_status = "git.ci:status"
+
+[workflows.check]
+description = "Pure Blood VM unit/security suite + Play Hub catalog, 3-layer aggregator & storefront integration suite"
+on_push_branches = ["main", "feature/**"]
+on_pull_request = true
+concurrency_group = "check-${ref}"
+jobs = ["blood-vm-tests", "catalog-integration"]
+
+[jobs.blood-vm-tests]
+name = "Pure Blood 0.0.26 Server VM Tests"
+workflow = "check"
+arch = "any"
+runner_tags = ["linux", "blood"]
+preferred_nodes = ["foreman-ops-1", "debian", "leif-desk"]
+timeout_secs = 300
+min_free_disk_gb = 2
+min_free_ram_gb = 1
+capabilities = ["ci.run:execute", "git.repo:read"]
+
+[[jobs.blood-vm-tests.steps]]
+id = "blood-test-vm"
+name = "Run Pure Blood VM tests (blood-server)"
+shell = "bash"
+run = "cd blood-server && blood test --engine vm"
+
+[jobs.catalog-integration]
+name = "Play Hub Catalog, Market Aggregator & Storefront Integration"
+workflow = "check"
+arch = "any"
+runner_tags = ["linux", "node", "python3"]
+preferred_nodes = ["foreman-ops-1", "debian", "leif-desk"]
+timeout_secs = 300
+min_free_disk_gb = 2
+min_free_ram_gb = 1
+capabilities = ["ci.run:execute", "git.repo:read"]
+
+[[jobs.catalog-integration.steps]]
+id = "catalog-integration-storefront"
+name = "Run catalog, integration & storefront checks"
+shell = "bash"
+run = "node tests/catalog.cjs --integration --storefront"
