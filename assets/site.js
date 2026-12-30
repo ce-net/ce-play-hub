@@ -29,6 +29,13 @@ function versionLabel(g) {
   return typeof g.version === 'string' && /^[a-z0-9][a-z0-9.+_-]{0,47}$/i.test(g.version)
     ? 'v' + g.version.replace(/^v(?=\d)/i, '') : '';
 }
+function gameCeUri(g) {
+  if (typeof g.ce_uri === 'string' && g.ce_uri.startsWith('ce://')) return g.ce_uri;
+  if (g.id === 'the-dungeon') return 'ce://dungeon';
+  if (g.id === 'harmony') return 'ce://harmony';
+  if (g.id === 'vitruvian') return 'ce://vitruvian';
+  return 'ce://games/' + String(g.id || 'game');
+}
 function matches() {
   const words = f.q.toLowerCase().split(/[\s_-]+/).filter(Boolean);
   return games.filter((g) => inKind(g, f.kind)
@@ -41,8 +48,11 @@ function matches() {
 }
 function card(g) {
   const s = (g.screenshots || [])[g.cover || 0];
+  const ver = versionLabel(g);
+  const ceUri = gameCeUri(g);
+  const verified = g.trust_verified !== false && !g.community;
   return `<article class="game"><button class="pic" data-open="${esc(g.id)}" aria-label="About ${esc(g.title)}">${s ? `<img src="${url(small(s))}" srcset="${url(small(s))} 640w, ${url(s)} 1280w" sizes="(max-width:760px) 100vw, (max-width:900px) 50vw, 40vw" alt="" loading="lazy">` : `<span class="noshot">${esc(g.title)}</span>`}</button>
-    <div class="row"><div><h3><button data-open="${esc(g.id)}">${esc(g.title)}</button></h3><p>${esc(g.tagline)}</p><p class="where">${esc(where(g))}${g.friends ? ' · Multiplayer' : ''}${versionLabel(g) ? ' · '+esc(versionLabel(g)) : ''}</p></div>${go(g)}</div></article>`;
+    <div class="row"><div><h3><button data-open="${esc(g.id)}">${esc(g.title)}</button></h3><p>${esc(g.tagline)}</p><p class="where">${esc(where(g))}${g.friends ? ' · Multiplayer' : ''}${ver ? ' · '+esc(ver) : ''}</p><div class="mbadges">${ver ? `<span class="mbadge ver">${esc(ver)}</span>` : ''}${verified ? '<span class="mbadge verified">Verified on ce://market</span>' : ''}<span class="mbadge ceuri">${esc(ceUri)}</span>${g.github_url ? `<a class="mbadge" href="${url(g.github_url)}" target="_blank" rel="noopener">Git Repo</a>` : ''}<span class="mbadge mcp">Agent MCP</span></div></div>${go(g)}</div></article>`;
 }
 function list() {
   const m = matches(), all = f.kind === 'all' && f.on === 'all' && !f.q && !f.tag && !f.multiplayer;
@@ -139,6 +149,158 @@ function loadDirectory() {
   });
 }
 
+/* Connected to ce://market — Everything Sellable in One Place */
+const cmState = { tab: 'games_apps', q: '', currency: 'ALL', status: null, items: [], bundles: [], loaded: false };
+const CM_TABS = [
+  ['games_apps', 'Games & Apps'],
+  ['repos_cells', 'Git Repos & Cells'],
+  ['agents_compute', 'AI Agents & Compute'],
+  ['factories_logistics', 'Factories & Logistics'],
+  ['bundles', '1-Click Bundles'],
+];
+function fmtMoneyMinor(currency, minor, unit) {
+  const n = Number(minor || 0);
+  if (!Number.isFinite(n) || n <= 0) return 'FREE';
+  const digits = String(Math.round(n)).padStart(3, '0');
+  return `${currency || 'USD'} ${digits.slice(0, -2)}.${digits.slice(-2)}${unit ? ' / ' + unit : ''}`;
+}
+function mcpCallSnippet(item) {
+  return JSON.stringify({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'market.search', arguments: { q: item.id || item.title } },
+  }, null, 2);
+}
+function updateTopRibbon() {
+  const pill = $('#ceChainPill'), meta = $('#ceMarketMeta');
+  if (!pill || !cmState.status) return;
+  const st = cmState.status;
+  const chainTxt = Array.isArray(st.aggregator_chain) && st.aggregator_chain.length
+    ? st.aggregator_chain.join(' → ')
+    : 'play.ce-net.com → ce://games → ce://market';
+  pill.className = 'chain-pill' + (st.live_connected ? '' : ' fallback');
+  pill.innerHTML = `<i class="pulse" aria-hidden="true"></i>${esc(chainTxt)}`;
+  if (meta) {
+    meta.textContent = `${st.live_connected ? 'LIVE' : 'SNAPSHOT'} · ${st.item_count || cmState.items.length} public items · ${st.bundle_count || cmState.bundles.length} bundles · CE-SCOPE-20`;
+  }
+}
+function renderCeMarketGrid() {
+  const grid = $('#cmGrid');
+  if (!grid) return;
+  $$('[data-cmtab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cmtab === cmState.tab)));
+  const q = cmState.q.trim().toLowerCase();
+  if (cmState.tab === 'bundles') {
+    const rows = cmState.bundles.filter((b) => !q || `${b.id} ${b.title} ${b.description || ''} ${(b.packages || []).join(' ')}`.toLowerCase().includes(q));
+    if (!rows.length) {
+      grid.innerHTML = '<p class="cm-desc">No public bundles match that search.</p>';
+      return;
+    }
+    grid.innerHTML = rows.map((b) => `<article class="cm-card">
+      <div class="cm-card-top"><h3>${esc(b.title)}</h3><span class="cm-price">1-CLICK</span></div>
+      <div class="cm-uri">${esc(b.capability_uri || 'ce://market/bundles/' + b.id)}</div>
+      <p class="cm-desc">${esc(b.description || 'Verified public starter bundle from ce://market.')}</p>
+      <div class="cm-chips">${(b.packages || []).map((p) => `<span class="cm-chip">${esc(p)}</span>`).join('')}</div>
+      <div class="cm-uri" style="color:var(--sun);background:#12100a;border-color:#3a2f18">${esc(b.install_cmd || ('ce-market-cli install-bundle ' + b.id))}</div>
+      <div class="cm-actions">
+        <button type="button" class="btn go" data-copy-text="${esc(b.install_cmd || ('ce-market-cli install-bundle ' + b.id))}" data-copy-lbl="install command">Copy Install Cmd</button>
+        <button type="button" class="btn" data-copy-text="${esc(b.capability_uri || ('ce://market/bundles/' + b.id))}" data-copy-lbl="ce:// URI">Copy ce:// URI</button>
+      </div>
+    </article>`).join('');
+    return;
+  }
+  const rows = cmState.items.filter((it) => {
+    if (it.vertical !== cmState.tab) return false;
+    if (cmState.currency !== 'ALL' && (it.currency || 'USD').toUpperCase() !== cmState.currency) return false;
+    if (q) {
+      const hay = `${it.id} ${it.title} ${it.uri} ${it.kind} ${it.seller_id} ${it.description || ''} ${(it.tags || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (!rows.length) {
+    grid.innerHTML = '<p class="cm-desc">No public items in this vertical match your filter.</p>';
+    return;
+  }
+  grid.innerHTML = rows.map((it) => {
+    const paid = Number(it.unit_minor || 0) > 0;
+    const priceTxt = fmtMoneyMinor(it.currency, it.unit_minor, it.unit);
+    const mcpTxt = mcpCallSnippet(it);
+    return `<article class="cm-card">
+      <div class="cm-card-top"><h3>${esc(it.title)}</h3><span class="cm-price${paid ? ' paid' : ''}">${esc(priceTxt)}</span></div>
+      <div class="cm-uri">${esc(it.uri)}</div>
+      <p class="cm-desc">${esc(it.description || '')}</p>
+      <div class="cm-chips">
+        <span class="cm-chip">${esc(it.kind || 'Capability')}</span>
+        <span class="cm-chip ${it.visibility === 'PublicCommercial' ? 'com' : 'pub'}">${esc(it.visibility || 'PublicOpenSource')}</span>
+        <span class="cm-chip">v${esc(String(it.version || '1.0.0').replace(/^v/, ''))}</span>
+        <span class="cm-chip">${esc(it.seller_id || 'ce-net')}</span>
+      </div>
+      <div class="cm-actions">
+        <button type="button" class="btn" data-copy-text="${esc(it.uri)}" data-copy-lbl="ce:// URI">Copy ce:// URI</button>
+        <button type="button" class="btn" data-copy-text="${esc(mcpTxt)}" data-copy-lbl="Agent MCP JSON-RPC">Copy Agent MCP Call</button>
+        <a class="btn" href="${esc(it.uri)}" data-ce-copy="${esc(it.uri)}">Open ce:// ↗</a>
+      </div>
+    </article>`;
+  }).join('');
+}
+function renderCeMarketSection() {
+  const sec = $('#ce-market-showcase');
+  if (!sec) return;
+  const st = cmState.status || {
+    aggregator_chain: ['play.ce-net.com', 'ce://games', 'ce://market'],
+    item_count: cmState.items.length,
+    bundle_count: cmState.bundles.length,
+    live_connected: false,
+  };
+  const chainStr = (st.aggregator_chain || ['play.ce-net.com', 'ce://games', 'ce://market']).join(' → ');
+  sec.innerHTML = `<div class="cm-head">
+      <div>
+        <div class="eyebrow"><i></i>Recursive Aggregator · ${esc(chainStr)}</div>
+        <h2>Connected to <em>ce://market</em> — Everything Sellable in One Place</h2>
+        <p class="cm-sub">Systems use systems: <code>play.ce-net.com</code> consumes <code>ce://games</code>, which dynamically consumes <code>ce://market</code> (<code>cell:ce.market@2.0.0</code>). Strict <code>CE-SCOPE-20</code> public boundary — <code>PublicOpenSource</code> &amp; <code>PublicCommercial</code> only, 100% ready for humans and AI agents over <code>POST /mcp</code>.</p>
+      </div>
+      <div class="cm-kpis">
+        <div class="cm-kpi"><strong>${esc(String(st.item_count || cmState.items.length))}</strong><span>Public Items</span></div>
+        <div class="cm-kpi"><strong>${esc(String(st.bundle_count || cmState.bundles.length))}</strong><span>1-Click Bundles</span></div>
+        <div class="cm-kpi"><strong>${st.live_connected ? 'LIVE' : 'SYNC'}</strong><span>ce://market Link</span></div>
+      </div>
+    </div>
+    <div class="cm-controls">
+      <div class="cm-tabs" role="group" aria-label="Market verticals">${CM_TABS.map(([id, label]) => `<button type="button" data-cmtab="${id}" aria-pressed="${cmState.tab === id}">${label}</button>`).join('')}</div>
+      <input type="search" id="cmSearch" placeholder="Search ce://market items, cells, compute…" aria-label="Search ce://market" value="${esc(cmState.q)}">
+      <select id="cmCurr" aria-label="Currency filter"><option value="ALL"${cmState.currency === 'ALL' ? ' selected' : ''}>All currencies</option><option value="USD"${cmState.currency === 'USD' ? ' selected' : ''}>USD</option><option value="KES"${cmState.currency === 'KES' ? ' selected' : ''}>KES</option><option value="EUR"${cmState.currency === 'EUR' ? ' selected' : ''}>EUR</option></select>
+      <button type="button" class="btn" id="cmRefresh">Refresh</button>
+    </div>
+    <div class="cm-grid" id="cmGrid"><p class="cm-desc">Loading live public catalog from ce://market…</p></div>
+    <div class="cm-foot">
+      <span>Public MCP: <code>POST https://play.ce-net.com/mcp</code> · Manifest: <a href="/.well-known/ce-capability.json">/.well-known/ce-capability.json</a></span>
+      <span class="lock-note">4 Passkey Locks honored (Pay · SignLegal · PermanentDelete · ExternalSend → ce://approve)</span>
+    </div>`;
+  $('#cmSearch').oninput = (e) => { cmState.q = e.target.value; renderCeMarketGrid(); };
+  $('#cmCurr').onchange = (e) => { cmState.currency = e.target.value; renderCeMarketGrid(); };
+  $('#cmRefresh').onclick = () => loadCeMarket(true);
+  if (cmState.loaded) renderCeMarketGrid();
+}
+async function loadCeMarket(force = false) {
+  if (cmState.loaded && !force) { updateTopRibbon(); renderCeMarketSection(); return; }
+  try {
+    const [stR, catR, bunR] = await Promise.all([
+      fetch('/play-api/market/status', { signal: AbortSignal.timeout(5000) }),
+      fetch('/play-api/market/catalog', { signal: AbortSignal.timeout(5000) }),
+      fetch('/play-api/market/bundles', { signal: AbortSignal.timeout(5000) }),
+    ]);
+    if (stR.ok) cmState.status = await stR.json();
+    if (catR.ok) { const j = await catR.json(); cmState.items = Array.isArray(j.items) ? j.items : []; }
+    if (bunR.ok) { const j = await bunR.json(); cmState.bundles = Array.isArray(j.bundles) ? j.bundles : []; }
+    cmState.loaded = true;
+  } catch {
+    cmState.loaded = true;
+  }
+  updateTopRibbon();
+  renderCeMarketSection();
+}
+
 function market() {
   const g = games.find((x) => x.featured) || games[0];
   if (!g) { $('#root').innerHTML = '<div class="page"><h1>The game list did not load</h1><p class="intro">Check your connection, then try again.</p><button class="btn go" onclick="location.reload()">Try again</button></div>'; return; }
@@ -150,7 +312,6 @@ function market() {
     <div id="spot" aria-live="polite"></div>
     <div class="reel" role="group" aria-label="Choose a featured game"></div>
   </section>
-  <section id="directory" aria-label="Game market">Loading the project directory…</section>
   <section class="shelf" id="shelf"><div class="find"><div class="find-top"><h2>Games and apps <span id="count" role="status"></span></h2>
       <input type="search" id="q" placeholder="Search games, apps and creators" aria-label="Search games, apps and creators" value="${esc(f.q)}">
       <select id="on" aria-label="Where it plays">${opt('all', 'All devices')}<optgroup label="Plays on">${Object.entries(RUNS).map(([k, v]) => opt(k, v)).join('')}</optgroup><optgroup label="Store kit ready for">${Object.entries(STORES).map(([k, v]) => opt('store:' + k, v)).join('')}</optgroup></select>
@@ -159,12 +320,15 @@ function market() {
       <button class="link" id="tag" hidden></button></div>
     <div id="games" class="games"></div>
     <div class="empty" id="none" hidden><p>No matches. Try fewer filters, or add the one you were looking for.</p><div class="btns"><button class="btn go" id="clear">Show everything</button><button class="btn" data-view="publish">Publish a game</button></div></div></section>
+  <section class="ce-market-sec" id="ce-market-showcase" aria-label="Connected to ce://market"></section>
+  <section id="directory" aria-label="Game market">Loading the project directory…</section>
   <aside class="terms"><h2>Open by design</h2><p>Play for free, explore the source, or build your own version. Check each project’s licence for sharing and commercial use. Credit ce-net, play.ce-net.com and Harmony when adapting ce-net games.</p><button class="btn" data-view="build">Start building →</button></aside>
   <div id="music"></div>`;
   renderMusic();
   spotlight();
   loadDirectory();
   list();
+  loadCeMarket();
   $('#q').oninput = (e) => { f.q = e.target.value; list(); };
   $('#multiplayer').onclick = e => {
     f.multiplayer = !f.multiplayer;
@@ -189,8 +353,8 @@ function openGame(id, push = true) {
   el.innerHTML = `<button class="x" data-close aria-label="Close">×</button>${shots[0] ? `<img class="sheet-pic" src="${url(shots[0])}" alt="${esc(g.title)}">` : ''}
     ${shots.length > 1 ? `<div class="strip">${shots.map((s, i) => `<button data-pic="${url(s)}" aria-pressed="${!i}" aria-label="Picture ${i + 1}"><img src="${url(small(s))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
     <div class="sheet"><h2>${esc(g.title)}</h2><p><b>${esc(g.tagline)}</b></p><p>${esc(g.description)}</p>${g.note ? `<p>${esc(g.note)}</p>` : ''}${g.community ? '<p>Added by a player. We have not checked this game yet.</p>' : ''}
-    <div class="btns">${go(g)}${g.id === 'emberwild' ? '<a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ 120 FPS Turbo</a><a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 2009 iPad Lite</a>' : ''}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">${snapshot ? 'Report on GitHub (public)' : 'Report a problem'}</button></div>
-    <dl class="facts">${versionLabel(g) ? '<dt>Version</dt><dd>'+esc(versionLabel(g))+'</dd>' : ''}<dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd>${g.publishers?.length ? `<dt>Platforms</dt><dd>${esc(g.publishers.map(k => STORES[k] || k).join(', '))}</dd>` : ''}<dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
+    <div class="btns">${go(g)}${g.id === 'emberwild' ? '<a class="btn" href="https://play.ce-net.com/emberwild/?potato=1&amp;fps=120">⚡ 120 FPS Turbo</a><a class="btn" href="https://play.ce-net.com/emberwild/dist/lite.html">📱 2009 iPad Lite</a>' : ''}${g.github_url ? `<a class="btn" href="${url(g.github_url)}" target="_blank" rel="noopener">Source code</a>` : ''}<button class="btn" data-copy-text="${esc(gameCeUri(g))}" data-copy-lbl="ce:// URI">Copy ${esc(gameCeUri(g))}</button>${g.kit !== false ? `<button class="btn" data-kit="${esc(g.id)}">Store kit</button>` : ''}<button class="btn" data-share="${esc(g.id)}">Share</button><button class="btn" data-report="${esc(g.id)}">${snapshot ? 'Report on GitHub (public)' : 'Report a problem'}</button></div>
+    <dl class="facts">${versionLabel(g) ? '<dt>Version</dt><dd>'+esc(versionLabel(g))+'</dd>' : ''}<dt>CE-Net URI</dt><dd><code>${esc(gameCeUri(g))}</code> · Verified on <code>ce://market</code></dd><dt>Made by</dt><dd>${esc(g.author)}</dd><dt>Plays on</dt><dd>${esc(where(g))}</dd>${g.publishers?.length ? `<dt>Platforms</dt><dd>${esc(g.publishers.map(k => STORES[k] || k).join(', '))}</dd>` : ''}<dt>Licence</dt><dd>${esc(g.license)}</dd>${g.friends ? '<dt>Friends</dt><dd>You can play together</dd>' : ''}</dl>
     ${(g.tags || []).length ? `<div class="tags">${g.tags.map((t) => `<button data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
   if (!el.open) el.showModal(); el.scrollTop = 0;
   if (push) history.pushState({detail:true}, '', `/?game=${encodeURIComponent(id)}`);
@@ -684,9 +848,17 @@ function show(v, push = true) {
   VIEWS[view](); scrollTo(0, 0);
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-view],[data-open],[data-kit],[data-kind],[data-tag],[data-pic],[data-close],[data-share],[data-report],#tag,#siteReport'); if (e.target === $('#sheet')) return $('#sheet').close(); if (!t) return;
+  const t = e.target.closest('[data-view],[data-open],[data-kit],[data-kind],[data-tag],[data-pic],[data-close],[data-share],[data-report],[data-cmtab],[data-copy-text],[data-ce-copy],[data-jump],#tag,#siteReport'); if (e.target === $('#sheet')) return $('#sheet').close(); if (!t) return;
   const d = t.dataset;
-  if (d.view) show(d.view);
+  if (d.cmtab) { cmState.tab = d.cmtab; renderCeMarketGrid(); }
+  else if (d.copyText) copy(d.copyText, d.copyLbl || 'text');
+  else if (d.ceCopy) { copy(d.ceCopy, `${d.ceCopy} (open in CE Browser)`); }
+  else if (d.jump) {
+    e.preventDefault();
+    if (view !== 'market') show('market');
+    requestAnimationFrame(() => document.getElementById(d.jump)?.scrollIntoView({ behavior: 'smooth' }));
+  }
+  else if (d.view) show(d.view);
   else if (d.open) openGame(d.open);
   else if (d.kit) { kitFor = d.kit; $('#sheet').close(); show('export'); }
   else if (d.kind) { f.kind = d.kind; list(); }

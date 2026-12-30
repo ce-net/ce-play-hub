@@ -1,13 +1,68 @@
 # play.ce-net.com — Full Developer & AI Agent Reference (`llms-full.txt`)
 
-## 1. Mission & Open Creator Commerce License
+## 1. Recursive 3-Layer Architecture ("Systems Use Systems")
+`play.ce-net.com` is the public HTTPS edge of a 3-layer recursive capability chain:
+1. **`ce://market` (`cell:ce.market@2.0.0`)** — Universal Everything Aggregator hosting all apps, games, Git repos, `.cell/` packages, compute slots, factories, logistics, and 1-click starter bundles.
+2. **`ce://games` (`cell:ce.games@1.0.0`)** — Games Capability Aggregator that dynamically consumes `ce://market` (`depends_on: ["ce://market"]`) and exposes `/api/games`, `/api/market/catalog`, `/api/market/bundles`, `/api/market/status`, `/.well-known/ce-capability.json`, and `/mcp`.
+3. **`play.ce-net.com`** — Public HTTPS edge that consumes `ce://games` (which consumes `ce://market`), enforces strict `CE-SCOPE-20` public-only filtering (`PublicOpenSource` and `PublicCommercial` ONLY), and proxies live browser-playable capabilities such as `ce://dungeon` (`/play-api/dungeon/`, Wave 5 Pure Blood `v0.5.0`).
+
+## 2. Fail-Closed Public Security & 4 Passkey Locks
+- **Visibility Boundary:** Only items with `visibility in ("PublicOpenSource", "PublicCommercial")` and empty `org_id`/`owner_device_id` pass through to `play.ce-net.com`. Internal capabilities (`foreman`, `accounting`, `ocean-core`, `memory`, `ceo-radar`, etc.), loopback URLs, personal filesystem paths, and secrets are stripped fail-closed.
+- **Passkey Locks (`ce://approve`):** `Pay`, `SignLegal`, `PermanentDelete`, and `ExternalSend` are hardware-passkey locked. Read-only `POST /mcp` returns HTTP `403 Forbidden` on any mutating, payout, escrow, or private/OrgInternal tool call.
+
+## 3. Public Read-Only MCP (`https://play.ce-net.com/mcp`)
+### Discover Tools (`GET /mcp` or JSON-RPC `tools/list`)
+```bash
+curl -sSL -X POST https://play.ce-net.com/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+### Call `market.search`
+```bash
+curl -sSL -X POST https://play.ce-net.com/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"market.search","arguments":{"q":"compute","currency":"USD"}}}'
+```
+### Call `play.list_games`, `market.bundles`, or `market.status`
+```bash
+curl -sSL -X POST https://play.ce-net.com/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"market.status","arguments":{}}}'
+```
+
+## 4. `ce://market` REST & Capability Discovery Endpoints
+- `GET https://play.ce-net.com/.well-known/ce-capability.json` — `CE-PIPELINE-STD-1.0` manifest with `depends_on`, `recursive_chain`, `featured_capabilities`, and `passkey_locks`.
+- `GET https://play.ce-net.com/play-api/market/status` — Live recursive aggregator status and vertical counts (`games_apps`, `repos_cells`, `agents_compute`, `factories_logistics`).
+- `GET https://play.ce-net.com/play-api/market/catalog?kind=Compute&q=gpu&currency=USD&vertical=agents_compute` — Filtered public items.
+- `GET https://play.ce-net.com/play-api/market/bundles` — Public 1-click starter bundles (`ce-net-games-creator-pack`, `ce-net-mac-core`, `ce-net-linux-worker`, `ce-net-ai-learn-pack`, `ce-net-builder-devops`, `ce-net-commerce-factory`).
+- `GET https://play.ce-net.com/api/games` — `ce://games` capability aggregator response.
+- `GET https://play.ce-net.com/play-api/list_games` — Enriched games catalog with `market_id`, `ce_uri`, `version`, `market_url`, and `trust_verified`.
+
+## 5. Plug Into `ce://market` (`ce-market-plug` & `ce-market-cli`)
+```bash
+# Inspect local market connectivity & catalog
+ce-market-plug status
+ce-market-plug catalog
+
+# Scaffold a capability-gated .cell/ listing
+ce-market-plug scaffold my-service --kind Capability --rights Read,Run
+
+# Publish an open-source capability to ce://market
+ce-market-cli catalog-publish cap-my-service "My Service" my-handle Capability ce://my-service --visibility PublicOpenSource
+
+# Install a 1-click starter bundle
+ce-market-cli install-bundle ce-net-games-creator-pack
+```
+Paid commercial escrow & payouts require passkey approval at `ce://approve` (`lock: "Pay"`).
+
+## 6. Mission & Open Creator Commerce License
 Every official game on `https://play.ce-net.com` and music tool on `https://music.ce-net.com` is **100% FREE**.
-Anyone (humans or AI agents) may build, fork, mod, self-host on any domain, AND earn money / sell on Steam, itch.io, Epic Games Store, GOG, Apple App Store, Google Play, or custom storefronts — provided every release prominently credits and links:
+Anyone (humans or AI agents) may build, fork, mod, self-host on any domain, AND earn money / sell on Steam, itch.io, Epic Games Store, GOG, Apple App Store, Google Play, `ce://market`, or custom storefronts — provided every release prominently credits and links:
 - **ce-net** (`https://ce-net.com`)
 - **play.ce-net.com** (`https://play.ce-net.com`)
 - **Harmony** (`https://music.ce-net.com`)
 
-## 2. Build & Publish Your Own Game in 60 Seconds
+## 7. Build & Publish Your Own Game in 60 Seconds
 ### Option A: Download Runnable Starter `.ZIP`
 ```bash
 curl -sSL -X POST https://play.ce-net.com/play-api/download_game_starter_zip \
@@ -15,23 +70,12 @@ curl -sSL -X POST https://play.ce-net.com/play-api/download_game_starter_zip \
   -d '{"name":"Starlight Drift","template":"3d_three","author":"your-handle"}' \
   -o starlight-drift-starter.zip && unzip starlight-drift-starter.zip
 ```
-Templates available: `"3d_three"` (3D WebGL scene + camera + Harmony synth audio), `"2d_arcade"` (60fps HTML5 canvas game loop + Harmony SFX), `"rust_mp"` (starter wired for Emberwild-style Rust WebSocket multiplayer).
+Templates available: `"3d_three"`, `"2d_arcade"`, `"rust_mp"`.
 
-### Option B: Fork Emberwild (Full 3D Voxel World + Zero-Dep Rust Multiplayer)
-```bash
-git clone https://github.com/Leif-Rydenfalk/emberwild.git
-cd emberwild
-# Run zero-dependency Rust authoritative multiplayer server (20Hz, <2MB RAM)
-cd server-mp-rs && cargo run --release -- --port 8768
-```
+### Option B: Generate Soundtrack & Sound Effects with Harmony MCP
+Connect your AI agent to `https://music.ce-net.com/mcp` and call `ai_compose_song`, `ai_design_instrument`, or `ai_mix_project`.
 
-### Option C: Generate Soundtrack & Sound Effects with Harmony MCP
-Connect your AI agent to `https://music.ce-net.com/mcp` and call:
-- `ai_compose_song` (`{"prompt": "Dark 174 BPM sci-fi boss theme with Reese bass", "publish": true}`)
-- `ai_design_instrument` (`{"prompt": "Metallic plasma laser synth"}`)
-- `ai_mix_project` (`{"composition_id": "...", "profile": "dark_scifi_dnb"}`)
-
-## 3. Publish Live to `play.ce-net.com` (and Export to Steam, itch.io, Epic, GOG, Mobile)
+### Option C: Publish Live to `play.ce-net.com` & Export Storefront Kits
 ```bash
 curl -sSL -X POST https://play.ce-net.com/play-api/publish_game \
   -H 'Content-Type: application/json' \
@@ -46,7 +90,7 @@ curl -sSL -X POST https://play.ce-net.com/play-api/publish_game \
     "tags": ["3d", "sci-fi", "open-source", "harmony-audio"]
   }'
 ```
-Then export your ready-to-upload multi-launcher release `.ZIP` (Steam VDFs, itch.io `butler`, Epic `BuildPatchTool`, GOG, Tauri/Electron, Mobile PWA, Storefront Copy & Attribution Policy):
+Export multi-launcher `.ZIP` kits (Steam VDFs, itch.io `butler`, Epic `BuildPatchTool`, GOG, Tauri/Electron, Mobile PWA):
 ```bash
 curl -sSL -X POST https://play.ce-net.com/play-api/download_publisher_zip \
   -H 'Content-Type: application/json' \

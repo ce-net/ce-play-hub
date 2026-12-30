@@ -301,6 +301,113 @@ pub fn is_safe_relative_subpath(rel: str) -> bool {
 }
 
 // -----------------------------------------------------------------------------
+// CE-SCOPE-20 Fail-Closed Public Market Guards & Query Parsing
+// -----------------------------------------------------------------------------
+
+pub fn is_public_market_visibility(vis: str) -> bool {
+    vis == "PublicOpenSource" || vis == "PublicCommercial"
+}
+
+pub fn is_private_blocked_slug(raw: str) -> bool {
+    let low = ascii_lower(raw.trim())
+    let clean = if low.starts_with("cap-") && low.len() > 4 {
+        low[4..low.len()].clone()
+    } else if low.starts_with("svc-") && low.len() > 4 {
+        low[4..low.len()].clone()
+    } else if low.starts_with("ce.") && low.len() > 3 {
+        low[3..low.len()].clone()
+    } else if low.starts_with("email.") && low.len() > 6 {
+        low[6..low.len()].clone()
+    } else {
+        low
+    }
+    clean == "foreman"
+        || clean == "foreman-fast"
+        || clean == "accounting"
+        || clean == "ocean-core"
+        || clean == "memory"
+        || clean == "ceo-radar"
+        || clean == "ceo"
+        || clean == "approve"
+        || clean == "approvals"
+        || clean == "diary"
+        || clean == "humanizer"
+        || clean == "session-boot"
+        || clean == "triad-harness"
+        || clean == "attn"
+        || clean == "doc"
+        || clean == "docs"
+        || clean == "ce-bot"
+        || clean == "bot"
+        || clean == "fleet-scale"
+        || clean == "replicas"
+        || clean == "capabilities"
+        || clean == "screen"
+        || clean == "island"
+        || clean == "secret"
+        || clean == "vault"
+        || clean == "admin"
+        || clean == "internal"
+        || clean == "mail"
+        || clean == "comms"
+        || clean == "credentials"
+}
+
+pub fn is_safe_public_ce_uri(raw: str) -> bool {
+    let u = raw.trim()
+    if !u.starts_with("ce://") || u.len() <= 5 {
+        return false
+    }
+    if u.contains("..") || u.contains("\\") || u.contains("?") || u.contains("#") {
+        return false
+    }
+    let low = ascii_lower(u)
+    if low.contains("127.0.0.1")
+        || low.contains("localhost")
+        || low.contains("0.0.0.0")
+        || low.contains("::1")
+        || low.contains("http://")
+        || low.contains("https://")
+        || low.contains("/users/")
+        || low.contains("/home/")
+    {
+        return false
+    }
+    let rest = u[5..u.len()].clone()
+    let slug = try {
+        let sl = rest.find("/")?
+        rest[0..sl].clone()
+    } catch {
+        NotFound { .. } => rest.clone(),
+    }
+    if slug.is_empty() || is_private_blocked_slug(slug) {
+        return false
+    }
+    true
+}
+
+pub fn query_param_value(query: str, key: str) -> str {
+    if query.is_empty() || key.is_empty() {
+        return ""
+    }
+    let needle = ascii_lower(key)
+    for pair in query.split("&") {
+        if pair.is_empty() {
+            continue
+        }
+        let eq = pair.find("=") catch { NotFound { .. } => continue }
+        let k = ascii_lower(url_decode(pair[0..eq].clone(), true))
+        if k == needle {
+            if eq + 1 < pair.len() {
+                return url_decode(pair[(eq + 1)..pair.len()].clone(), true).trim()
+            }
+            return ""
+        }
+    }
+    ""
+}
+
+// -----------------------------------------------------------------------------
 // MIME Types & Cache-Control Policy (1:1 with server.py)
 // -----------------------------------------------------------------------------
 

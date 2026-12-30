@@ -328,3 +328,84 @@ test "11_mcp_jsonrpc_and_strict_content_length_parsing" {
     }
     assert(parse_content_length_strict(bad_head.headers) is .Err(_))
 }
+
+// -----------------------------------------------------------------------------
+// 5. Recursive 3-Layer Market Aggregator, CE-SCOPE-20 & Read-Only /mcp Tests
+// -----------------------------------------------------------------------------
+
+test "12_market_routes_and_ce_scope_20_public_filtering" {
+    assert(is_public_market_visibility("PublicOpenSource"))
+    assert(is_public_market_visibility("PublicCommercial"))
+    assert(!is_public_market_visibility("OrgInternal"))
+    assert(!is_public_market_visibility("DeviceLocal"))
+    assert(!is_public_market_visibility(""))
+
+    assert(is_private_blocked_slug("foreman"))
+    assert(is_private_blocked_slug("cap-accounting"))
+    assert(is_private_blocked_slug("ce.memory"))
+    assert(is_private_blocked_slug("ceo-radar"))
+    assert(is_private_blocked_slug("ocean-core"))
+    assert(!is_private_blocked_slug("dungeon"))
+    assert(!is_private_blocked_slug("git"))
+
+    assert(is_safe_public_ce_uri("ce://dungeon"))
+    assert(is_safe_public_ce_uri("ce://market/Services/sproto"))
+    assert(!is_safe_public_ce_uri("ce://foreman"))
+    assert(!is_safe_public_ce_uri("http://127.0.0.1:7780/ce/market"))
+    assert(!is_safe_public_ce_uri("ce://../secret"))
+
+    assert(dispatch_request_head("GET /play-api/market/status HTTP/1.1") is .ServeMarketStatus { head: false })
+    assert(dispatch_request_head("GET /api/market/status HTTP/1.1") is .ServeMarketStatus { head: false })
+    assert(dispatch_request_head("GET /play-api/market/catalog?kind=Compute&currency=USD HTTP/1.1") is .ServeMarketCatalog { head: false, .. })
+    assert(dispatch_request_head("GET /play-api/market/bundles HTTP/1.1") is .ServeMarketBundles { head: false })
+    assert(dispatch_request_head("GET /api/games HTTP/1.1") is .ServeApiGames { head: false })
+    assert(dispatch_request_head("GET /.well-known/ce-capability.json HTTP/1.1") is .ServeCapabilityManifest { head: false })
+    assert(dispatch_request_head("GET /mcp HTTP/1.1") is .ServePublicMcpGet { head: false })
+    assert(dispatch_request_head("POST /mcp HTTP/1.1") is .HandlePostPublicMcp)
+}
+
+test "13_capability_manifest_and_recursive_chain_zero_loopback" {
+    let cap_json = build_capability_manifest_json(39)
+    assert(cap_json.contains("\"CE-PIPELINE-STD-1.0\""))
+    assert(cap_json.contains("\"depends_on\":[\"ce://games\",\"ce://market\"]"))
+    assert(cap_json.contains("\"recursive_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"]"))
+    assert(cap_json.contains("\"ce://dungeon\""))
+    assert(!cap_json.contains("127.0.0.1"))
+    assert(!cap_json.contains("localhost"))
+
+    let cat_all = build_market_catalog_json("", "", "", "")
+    assert(cat_all.contains("\"ce://dungeon\""))
+    assert(cat_all.contains("\"PublicOpenSource\""))
+    assert(cat_all.contains("\"PublicCommercial\""))
+    assert(!cat_all.contains("OrgInternal"))
+    assert(!cat_all.contains("ce://foreman"))
+    assert(!cat_all.contains("ce://accounting"))
+    assert(!cat_all.contains("ce://ocean-core"))
+    assert(!cat_all.contains("ce://memory"))
+    assert(!cat_all.contains("ce://ceo-radar"))
+    assert(!cat_all.contains("127.0.0.1"))
+
+    let cat_kes = build_market_catalog_json("", "", "KES", "")
+    assert(cat_kes.contains("electronics-shop-mpesa"))
+    assert(!cat_kes.contains("cap-compute-gpu"))
+}
+
+test "14_public_mcp_read_only_and_fail_closed_403" {
+    let curated = std.bytes.of_str("{\"games\":[{\"id\":\"the-dungeon\",\"version\":\"0.5.0\"}]}")
+    let empty_st = std.bytes.of_str("{\"games\":[],\"peers\":[]}")
+    let cat = merge_catalog_bytes(curated.view_of(), empty_st.view_of(), 16)
+
+    let ok_req = std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"market.status\",\"arguments\":{}}}")
+    let (ok_st, ok_body) = handle_public_mcp_rpc(ok_req.view_of(), cat)
+    assert(ok_st == "200 OK")
+    assert(ok_body.contains("ce://market"))
+
+    let mut_req = std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"publish_game\",\"arguments\":{}}}")
+    let (mut_st, mut_body) = handle_public_mcp_rpc(mut_req.view_of(), cat)
+    assert(mut_st == "403 Forbidden")
+    assert(mut_body.contains("FailClosedPublicMCP"))
+
+    let org_req = std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"market.search\",\"arguments\":{\"q\":\"OrgInternal\"}}}")
+    let (org_st, _) = handle_public_mcp_rpc(org_req.view_of(), cat)
+    assert(org_st == "403 Forbidden")
+}

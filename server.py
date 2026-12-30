@@ -133,6 +133,841 @@ _CE_SCALE_ROUTER_PORT = int(os.environ.get("CE_SCALE_ROUTER_PORT", "7780"))
 _PREFER_CE_SCALE = os.environ.get("CE_PLAY_PREFER_CE_SCALE", "0") == "1"
 _LIVE_OPEN = threading.BoundedSemaphore(300)
 
+# -----------------------------------------------------------------------------
+# 3-Layer Recursive Aggregator: play.ce-net.com -> ce://games -> ce://market
+# Strict CE-SCOPE-20 Fail-Closed Public Filtering (PublicOpenSource / PublicCommercial ONLY)
+# -----------------------------------------------------------------------------
+
+_ALLOWED_PUBLIC_VISIBILITY = frozenset({"PublicOpenSource", "PublicCommercial"})
+_PASSKEY_LOCKS = ["Pay", "SignLegal", "PermanentDelete", "ExternalSend"]
+_PRIVATE_BLOCKLIST_SLUGS = frozenset({
+    "foreman", "foreman-fast", "accounting", "ocean-core", "memory",
+    "ceo-radar", "ceo", "approve", "approvals", "diary", "humanizer",
+    "email-humanizer", "session-boot", "triad-harness", "attn", "doc", "docs",
+    "ce-bot", "bot", "fleet-scale", "replicas", "capabilities", "screen",
+    "island", "secret", "vault", "admin", "internal", "mail", "comms",
+    "credentials", "private", "org-internal",
+})
+_FORBIDDEN_EGRESS_RE = re.compile(
+    r"(?i)(?:127\.0\.0\.1|localhost\b|0\.0\.0\.0|\[::1\]|http://127\.|http://localhost|"
+    r"/Users/|/home/|C:\\Users\\|"
+    r"\bghp_[A-Za-z0-9]{12,}|\bgithub_pat_[A-Za-z0-9_]{12,}|"
+    r"\bsk-[A-Za-z0-9_-]{12,}|\bAKIA[0-9A-Z]{16}\b|"
+    r"BEGIN [A-Z ]*PRIVATE KEY|\bAIza[0-9A-Za-z_-]{20,}|\bxox[baprs]-[0-9A-Za-z-]{10,})"
+)
+_SAFE_CE_URI_RE = re.compile(r"^ce://[a-z0-9][a-z0-9._-]*(?:/[a-zA-Z0-9._:@-]+)*$")
+_SAFE_HTTPS_URI_RE = re.compile(r"^https://[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:/[^\s<>\"']*)?$")
+
+_MARKET_LOCK = threading.Lock()
+_MARKET_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+
+_GAME_CE_URI_OVERRIDES = {
+    "the-dungeon": "ce://dungeon",
+    "harmony": "ce://harmony",
+    "vitruvian": "ce://vitruvian",
+}
+
+_BUNDLED_PUBLIC_MARKET_ITEMS: list[dict[str, Any]] = [
+    {
+        "id": "cap-dungeon",
+        "uri": "ce://dungeon",
+        "title": "The Dungeon — Poolrooms Co-Op (Wave 5 Pure Blood)",
+        "kind": "Game",
+        "vertical": "games_apps",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "play",
+        "seller_id": "ce-net",
+        "version": "0.5.0",
+        "description": "Drowned white-tile Poolrooms dungeon with Pure Blood 0.0.26 WASM kernels, 6-digit co-op, and Harmony spatial audio.",
+        "tags": ["game", "co-op", "wasm", "pure-blood"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-games",
+        "uri": "ce://games",
+        "title": "CE-Net Games Capability Aggregator",
+        "kind": "Capability",
+        "vertical": "games_apps",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "read",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Recursive games capability aggregator consuming ce://market and powering play.ce-net.com.",
+        "tags": ["games", "aggregator", "mcp"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-harmony",
+        "uri": "ce://harmony",
+        "title": "Harmony Studio — Open Browser DAW & AI Audio MCP",
+        "kind": "App",
+        "vertical": "games_apps",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "open",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Real-time procedural audio engine, browser DAW, and 25-tool AI mixing MCP (MIT).",
+        "tags": ["music", "daw", "mcp", "audio"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-blood-browser",
+        "uri": "ce://blood-browser",
+        "title": "CE-Net Sovereign Browser (Pure Blood)",
+        "kind": "App",
+        "vertical": "games_apps",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "install",
+        "seller_id": "ce-net",
+        "version": "0.3.0",
+        "description": "Agentic-native ce:// browser with capability isolation, PQC mesh routing, and multi-device sync.",
+        "tags": ["browser", "ce-net", "pure-blood"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-trana",
+        "uri": "ce://trana",
+        "title": "Trana — Open Trust, Learn & Interactive Labs",
+        "kind": "App",
+        "vertical": "games_apps",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "open",
+        "seller_id": "ce-net",
+        "version": "2.0.0",
+        "description": "Capability-based trust network, governance, interactive physics labs, and 3D educational cinema.",
+        "tags": ["social", "learn", "labs", "trana"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-maps",
+        "uri": "ce://maps",
+        "title": "CE-Net Open Maps & Digital Twins",
+        "kind": "App",
+        "vertical": "games_apps",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "open",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Community geospatial maps, digital twin observations, and open telemetry layers.",
+        "tags": ["maps", "geospatial", "twins"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "git.forge",
+        "uri": "ce://git",
+        "title": "CE-Net Self-Hosted Git Forge",
+        "kind": "Capability",
+        "vertical": "repos_cells",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "read",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Pure Blood Git forge with signed releases, PR reviews, and multi-node mesh replication.",
+        "tags": ["git", "repos", "forge", "cell"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "ce.ci",
+        "uri": "ce://cell/ce.ci",
+        "title": "CE-Net Distributed Native CI Runner",
+        "kind": "Capability",
+        "vertical": "repos_cells",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "read",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Distributed Pure Blood CI pipeline runner with verifiable build receipts and artifact signing.",
+        "tags": ["ci", "devops", "cell"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-market-hub",
+        "uri": "ce://market-hub",
+        "title": "CE-Net Universal Capability Market Hub",
+        "kind": "Capability",
+        "vertical": "repos_cells",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "open",
+        "seller_id": "ce-net",
+        "version": "2.0.0",
+        "description": "Everything sellable in one place: apps, games, Git repos, cells, compute, factories, and 1-click bundles.",
+        "tags": ["market", "commerce", "bundles"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-domains",
+        "uri": "ce://domains",
+        "title": "CE-Net Blind Commit-Reveal Domain Registry",
+        "kind": "Cell",
+        "vertical": "repos_cells",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "read",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Anti-front-running ce:// domain naming cell with verifiable Harberger registry rules.",
+        "tags": ["domains", "naming", "cell"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "electronics-shop-mpesa",
+        "uri": "ce://electronics-shop-mpesa",
+        "title": "Electronics Shop & M-Pesa Commerce Starter Cell",
+        "kind": "Cell",
+        "vertical": "repos_cells",
+        "visibility": "PublicOpenSource",
+        "currency": "KES",
+        "unit_minor": 0,
+        "unit": "starter",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Drop-in open-source catalog and M-Pesa/KES checkout .cell template.",
+        "tags": ["commerce", "mpesa", "starter", "cell"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "school-portal",
+        "uri": "ce://school-portal",
+        "title": "Offline School & TVET AI Portal Cell",
+        "kind": "Cell",
+        "vertical": "repos_cells",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "starter",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Offline-first classroom learning portal and local AI tutor packaged as a portable .cell.",
+        "tags": ["education", "offline", "cell"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-compute-gpu",
+        "uri": "ce://cell/compute.market",
+        "title": "CE-Net Distributed GPU / Compute Slot",
+        "kind": "Compute",
+        "vertical": "agents_compute",
+        "visibility": "PublicCommercial",
+        "currency": "USD",
+        "unit_minor": 2500,
+        "unit": "hour",
+        "seller_id": "ce-compute-market",
+        "version": "2.0.0",
+        "description": "Capability-isolated distributed GPU & CPU compute slots with checked minor-unit escrow.",
+        "tags": ["compute", "gpu", "wasm", "agents"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-data-eval",
+        "uri": "ce://cell/data.market",
+        "title": "CE Data RLHF & Model Eval Pipeline",
+        "kind": "Agent",
+        "vertical": "agents_compute",
+        "visibility": "PublicCommercial",
+        "currency": "USD",
+        "unit_minor": 5000,
+        "unit": "batch",
+        "seller_id": "data.market",
+        "version": "2.0.0",
+        "description": "Automated evaluation batches and curated benchmarks for autonomous agents and models.",
+        "tags": ["ai", "agents", "eval", "data"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-market-jobs",
+        "uri": "ce://cell/market.jobs",
+        "title": "CE-Net Verified Engineering Task / Agent Escrow",
+        "kind": "Service",
+        "vertical": "agents_compute",
+        "visibility": "PublicCommercial",
+        "currency": "USD",
+        "unit_minor": 9900,
+        "unit": "milestone",
+        "seller_id": "market.jobs",
+        "version": "2.0.0",
+        "description": "Milestone escrow for human & AI agent engineering tasks; payouts strictly passkey-locked (ce://approve).",
+        "tags": ["agents", "jobs", "escrow"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-wasm-jobs",
+        "uri": "ce://wasm-jobs",
+        "title": "Sandboxed WASM Compute Job Runner",
+        "kind": "Compute",
+        "vertical": "agents_compute",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "job",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Deterministic capability-isolated WASM compute execution across open federated nodes.",
+        "tags": ["wasm", "compute", "sandbox", "agents"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "svc-pcb-proto",
+        "uri": "ce://market/Services/sproto",
+        "title": "Shenzhen 4-Layer PCB + SMT Prototype Turnkey",
+        "kind": "Factory",
+        "vertical": "factories_logistics",
+        "visibility": "PublicCommercial",
+        "currency": "USD",
+        "unit_minor": 14900,
+        "unit": "run",
+        "seller_id": "ce-net/factories",
+        "version": "2.0.0",
+        "description": "Direct Shenzhen 4-layer PCB fabrication and SMT assembly run with verifiable BOM & Gerber handoff.",
+        "tags": ["factory", "pcb", "smt", "hardware"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "car-parts-logistics",
+        "uri": "ce://car-parts-logistics",
+        "title": "Car Parts Inventory & Dispatch Logistics Cell",
+        "kind": "Logistics",
+        "vertical": "factories_logistics",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "starter",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Real-time parts inventory, RFQ routing, and regional dispatch tracking cell.",
+        "tags": ["logistics", "inventory", "dispatch", "parts"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-twinton",
+        "uri": "ce://twinton",
+        "title": "Twinton — Hardware & Factory Digital Twins",
+        "kind": "Factory",
+        "vertical": "factories_logistics",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "open",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Simulate mechanical assemblies, factory flows, and live telemetry before cutting metal.",
+        "tags": ["factory", "cad", "digital-twin", "hardware"],
+        "source": "verified_catalog",
+    },
+    {
+        "id": "cap-content-factory",
+        "uri": "ce://content-factory",
+        "title": "12-Station Pure Blood Content Factory",
+        "kind": "Factory",
+        "vertical": "factories_logistics",
+        "visibility": "PublicOpenSource",
+        "currency": "USD",
+        "unit_minor": 0,
+        "unit": "open",
+        "seller_id": "ce-net",
+        "version": "1.0.0",
+        "description": "Multi-language 3D educational cinema, playable lab packaging, and BLAKE3 content bundles.",
+        "tags": ["factory", "media", "cinema", "pipeline"],
+        "source": "verified_catalog",
+    },
+]
+
+_BUNDLED_PUBLIC_BUNDLES: list[dict[str, Any]] = [
+    {
+        "id": "ce-net-games-creator-pack",
+        "title": "CE-Net Games & Creator Pack",
+        "version": "2.0.0",
+        "visibility": "PublicOpenSource",
+        "packages": ["dungeon", "emberwild", "spacegame", "ridgeworks", "everbrick", "harmony", "vitruvian"],
+        "capability_uri": "ce://market/bundles/ce-net-games-creator-pack",
+        "description": "All flagship open-source CE-Net games, Pure Blood Dungeon v0.5.0, Harmony DAW, and Vitruvian architecture.",
+    },
+    {
+        "id": "ce-net-mac-core",
+        "title": "CE-Net Mac Core Bundle",
+        "version": "2.0.0",
+        "visibility": "PublicOpenSource",
+        "packages": ["ce-browser", "ce-scale", "ce-door", "ce-market-cli", "ce-open"],
+        "capability_uri": "ce://market/bundles/ce-net-mac-core",
+        "description": "CE-Net Browser, post-quantum ce-scale mesh, ce-door, and ce-market-cli for macOS.",
+    },
+    {
+        "id": "ce-net-linux-worker",
+        "title": "CE-Net Linux Worker Bundle",
+        "version": "2.0.0",
+        "visibility": "PublicOpenSource",
+        "packages": ["ce-scale", "ce-door", "ce-market-cli", "ce-open", "wasm-jobs"],
+        "capability_uri": "ce://market/bundles/ce-net-linux-worker",
+        "description": "Headless Linux compute & capability hosting worker for federated CE-Net nodes.",
+    },
+    {
+        "id": "ce-net-ai-learn-pack",
+        "title": "CE-Net Social & AI Learn Pack",
+        "version": "2.0.0",
+        "visibility": "PublicOpenSource",
+        "packages": ["trana", "trana-labs", "trana-graphs", "trana-cinema", "games"],
+        "capability_uri": "ce://market/bundles/ce-net-ai-learn-pack",
+        "description": "Trana interactive labs, knowledge graphs, 3D cinema episodes, and open-source games.",
+    },
+    {
+        "id": "ce-net-builder-devops",
+        "title": "CE-Net Builder, Twins & DevOps Pack",
+        "version": "2.0.0",
+        "visibility": "PublicOpenSource",
+        "packages": ["git", "ci", "maps", "twinton", "twins", "ct150-3d", "content-factory"],
+        "capability_uri": "ce://market/bundles/ce-net-builder-devops",
+        "description": "Self-hosted Git forge, distributed native CI, open maps, and hardware digital twins.",
+    },
+    {
+        "id": "ce-net-commerce-factory",
+        "title": "CE-Net Open Commerce & Factory Pack",
+        "version": "2.0.0",
+        "visibility": "PublicOpenSource",
+        "packages": ["market", "market-hub", "domains", "electronics-shop-mpesa", "car-parts-logistics"],
+        "capability_uri": "ce://market/bundles/ce-net-commerce-factory",
+        "description": "Marketplace storefronts, commit-reveal domains, M-Pesa commerce starter, and parts logistics.",
+    },
+]
+
+
+def _play_role() -> str:
+    role = (os.environ.get("CE_PLAY_ROLE") or "edge").strip().lower()
+    return "games" if role == "games" else "edge"
+
+
+def _aggregator_chain() -> list[str]:
+    if _play_role() == "games":
+        return ["ce://games", "ce://market"]
+    return ["play.ce-net.com", "ce://games", "ce://market"]
+
+
+def _contains_forbidden_egress(val: Any) -> bool:
+    if isinstance(val, str):
+        return bool(_FORBIDDEN_EGRESS_RE.search(val))
+    if isinstance(val, list):
+        return any(_contains_forbidden_egress(x) for x in val)
+    if isinstance(val, dict):
+        return any(_contains_forbidden_egress(k) or _contains_forbidden_egress(v) for k, v in val.items())
+    return False
+
+
+def _is_safe_public_uri(raw: str) -> bool:
+    u = str(raw or "").strip()
+    if not u or ".." in u or "\\" in u or _contains_forbidden_egress(u):
+        return False
+    if u.startswith("ce://"):
+        return bool(_SAFE_CE_URI_RE.match(u))
+    if u.startswith("https://"):
+        return bool(_SAFE_HTTPS_URI_RE.match(u))
+    return False
+
+
+def _extract_slug(uri: str) -> str:
+    u = str(uri or "").strip()
+    if u.startswith("ce://"):
+        parts = [p for p in u[5:].split("/") if p]
+        if not parts:
+            return ""
+        if parts[0] == "cell" and len(parts) > 1:
+            return parts[1].lower()
+        return parts[0].lower()
+    return ""
+
+
+def _is_private_blocked_id_or_uri(item_id: str, uri: str, title: str = "") -> bool:
+    tokens: set[str] = set()
+    for raw in (item_id, _extract_slug(uri)):
+        low = str(raw or "").strip().lower()
+        if not low:
+            continue
+        tokens.add(low)
+        for prefix in ("cap-", "svc-", "oss-", "ce.", "email.", "cell:"):
+            if low.startswith(prefix):
+                tokens.add(low[len(prefix):])
+        if "." in low:
+            tokens.update(low.split("."))
+    if tokens & _PRIVATE_BLOCKLIST_SLUGS:
+        return True
+    low_title = str(title or "").lower()
+    for banned in ("orginternal", "foreman command hub", "ceo radar", "ocean-core", "double-entry blood accounting"):
+        if banned in low_title:
+            return True
+    return False
+
+
+def _classify_vertical(item: dict[str, Any]) -> str:
+    explicit = str(item.get("vertical") or "").strip().lower()
+    if explicit in ("games_apps", "repos_cells", "agents_compute", "factories_logistics"):
+        return explicit
+    kind = str(item.get("kind") or "").strip().lower()
+    blob = " ".join([
+        str(item.get("id") or ""),
+        str(item.get("uri") or ""),
+        str(item.get("title") or ""),
+        str(item.get("description") or ""),
+        " ".join(str(t) for t in (item.get("tags") or [])),
+    ]).lower()
+    if kind in ("factory", "logistics", "hardware") or any(w in blob for w in ("pcb", "smt", "factory", "logistics", "car-parts", "dispatch", "twinton", "ct150", "shenzhen", "cad")):
+        return "factories_logistics"
+    if kind in ("compute", "agent") or any(w in blob for w in ("compute", "gpu", "wasm-jobs", "rlhf", "eval", "market.jobs", "pipeline", "escrow")):
+        return "agents_compute"
+    if kind in ("game", "app") or any(w in blob for w in ("dungeon", "emberwild", "spacegame", "ridgeworks", "everbrick", "replicate", "voxel", "harmony", "vitruvian", "game", "trana", "maps", "blood-browser")):
+        return "games_apps"
+    return "repos_cells"
+
+
+def _scrub_public_item(raw: Any) -> dict[str, Any] | None:
+    """Fail-closed CE-SCOPE-20 public item filter: PublicOpenSource / PublicCommercial ONLY."""
+    if not isinstance(raw, dict):
+        return None
+    vis = str(raw.get("visibility") or "").strip()
+    if vis not in _ALLOWED_PUBLIC_VISIBILITY:
+        return None
+    if str(raw.get("org_id") or "").strip() or str(raw.get("owner_device_id") or "").strip():
+        return None
+    item_id = str(raw.get("id") or "").strip()[:80]
+    title = str(raw.get("title") or "").strip()[:140]
+    uri = str(raw.get("uri") or raw.get("capability_uri") or "").strip()[:200]
+    if not item_id or not title or not _is_safe_public_uri(uri):
+        return None
+    if _is_private_blocked_id_or_uri(item_id, uri, title):
+        return None
+    currency = str(raw.get("currency") or "USD").strip().upper()[:8]
+    if currency not in ("USD", "KES", "EUR"):
+        currency = "USD"
+    try:
+        unit_minor = int(raw.get("unit_minor") if raw.get("unit_minor") is not None else (raw.get("price_minor") or 0))
+    except (TypeError, ValueError):
+        unit_minor = 0
+    if unit_minor < 0:
+        return None
+    clean: dict[str, Any] = {
+        "id": item_id,
+        "title": title,
+        "uri": uri,
+        "kind": str(raw.get("kind") or "Capability").strip()[:32],
+        "vertical": _classify_vertical(raw),
+        "visibility": vis,
+        "currency": currency,
+        "unit_minor": unit_minor,
+        "unit": str(raw.get("unit") or "access").strip()[:24],
+        "seller_id": str(raw.get("seller_id") or "ce-net").strip()[:64],
+        "version": str(raw.get("version") or "1.0.0").strip()[:32],
+        "description": str(raw.get("description") or "").strip()[:360],
+        "tags": [str(t).strip()[:24] for t in (raw.get("tags") or []) if isinstance(t, str) and t.strip()][:8],
+        "digest": str(raw.get("digest") or "").strip()[:64] if re.fullmatch(r"[a-fA-F0-9]{64}", str(raw.get("digest") or "").strip()) else "",
+        "trust_verified": True,
+        "source": str(raw.get("source") or "ce://market").strip()[:40],
+    }
+    if _contains_forbidden_egress(clean):
+        return None
+    return clean
+
+
+def _scrub_public_bundle(raw: Any) -> dict[str, Any] | None:
+    """Fail-closed CE-SCOPE-20 public bundle filter."""
+    if not isinstance(raw, dict):
+        return None
+    vis = str(raw.get("visibility") or "").strip()
+    if vis not in _ALLOWED_PUBLIC_VISIBILITY:
+        return None
+    if str(raw.get("org_id") or "").strip() or str(raw.get("owner_device_id") or "").strip():
+        return None
+    bid = str(raw.get("id") or "").strip()[:80]
+    title = str(raw.get("title") or "").strip()[:140]
+    if not bid or not title or _is_private_blocked_id_or_uri(bid, "", title):
+        return None
+    cap_uri = str(raw.get("capability_uri") or f"ce://market/bundles/{bid}").strip()[:200]
+    if not cap_uri.startswith("ce://") or not _is_safe_public_uri(cap_uri):
+        return None
+    raw_pkgs = raw.get("packages") if isinstance(raw.get("packages"), list) else []
+    pkgs = [
+        str(p).strip()[:48]
+        for p in raw_pkgs
+        if isinstance(p, str) and p.strip() and not _is_private_blocked_id_or_uri(p.strip(), "", "")
+    ]
+    if not pkgs:
+        return None
+    clean: dict[str, Any] = {
+        "id": bid,
+        "title": title,
+        "version": str(raw.get("version") or "2.0.0").strip()[:32],
+        "visibility": vis,
+        "packages": pkgs[:16],
+        "capability_uri": cap_uri,
+        "install_cmd": f"ce-market-cli install-bundle {bid}",
+        "description": str(raw.get("description") or "").strip()[:300],
+    }
+    if _contains_forbidden_egress(clean):
+        return None
+    return clean
+
+
+def _enrich_game(g: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of game dict enriched with ce://market provenance & pure ce:// URI."""
+    out = dict(g)
+    gid = str(out.get("id") or "game")
+    ce_uri = _GAME_CE_URI_OVERRIDES.get(gid) or f"ce://games/{gid}"
+    version = str(out.get("version") or ("0.5.0" if gid == "the-dungeon" else "1.0.0"))
+    out["market_id"] = str(out.get("market_id") or f"game-{gid}")
+    out["ce_uri"] = str(out.get("ce_uri") or ce_uri)
+    out["version"] = version
+    out["market_url"] = str(out.get("market_url") or f"ce://market/items/{out['market_id']}")
+    out["trust_verified"] = bool(out.get("trust_verified", True))
+    return out
+
+
+def _curated_market_game_items() -> list[dict[str, Any]]:
+    """Expose flagship curated CE-Net games as public market items if not already listed upstream."""
+    items: list[dict[str, Any]] = []
+    try:
+        cur = _curated()
+    except Exception:
+        return items
+    for g in cur:
+        if "ce-net" not in str(g.get("author") or "").lower() and g.get("id") not in ("vitruvian",):
+            continue
+        eg = _enrich_game(g)
+        cand = {
+            "id": eg["market_id"],
+            "title": eg.get("title") or eg["id"],
+            "uri": eg["ce_uri"],
+            "kind": "App" if eg.get("type") == "app" else "Game",
+            "vertical": "games_apps",
+            "visibility": "PublicOpenSource",
+            "currency": "USD",
+            "unit_minor": 0,
+            "unit": "play",
+            "seller_id": "ce-net",
+            "version": eg["version"],
+            "description": eg.get("tagline") or eg.get("description") or "",
+            "tags": list(eg.get("tags") or []) + (["app"] if eg.get("type") == "app" else ["game"]),
+            "source": "ce://games",
+        }
+        scrubbed = _scrub_public_item(cand)
+        if scrubbed:
+            items.append(scrubbed)
+    return items
+
+
+def _fetch_json_internal(url: str, headers: dict[str, str] | None = None, timeout: float = 1.8) -> dict[str, Any] | None:
+    req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                return None
+            raw = resp.read(2 * 1024 * 1024)
+            parsed = json.loads(raw.decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
+def invalidate_market_cache() -> None:
+    with _MARKET_LOCK:
+        _MARKET_CACHE["ts"] = 0.0
+        _MARKET_CACHE["data"] = None
+
+
+def _get_market_snapshot(incoming_hop: int = 0) -> dict[str, Any]:
+    """Fetch & scrub live public catalog + bundles along play.ce-net.com -> ce://games -> ce://market."""
+    ttl = float(os.environ.get("CE_MARKET_CACHE_TTL", "30") or "30")
+    now = time.time()
+    with _MARKET_LOCK:
+        cached = _MARKET_CACHE.get("data")
+        if cached is not None and (now - float(_MARKET_CACHE.get("ts") or 0.0)) < ttl:
+            return cached
+
+    role = _play_role()
+    chain = _aggregator_chain()
+    raw_items: list[Any] = []
+    raw_bundles: list[Any] = []
+    live_connected = False
+    upstream_source = "bundled:public-snapshot"
+    hop_hdrs = {"X-CE-Play-Hop": str(incoming_hop + 1), "Accept": "application/json"}
+
+    # Layer 2 -> Layer 3: when running as public edge, try ce://games upstream if configured
+    games_up = (os.environ.get("CE_GAMES_UPSTREAM") or "").strip().rstrip("/")
+    if not games_up and role == "edge" and os.environ.get("CE_PLAY_USE_GAMES_UPSTREAM", "0") == "1":
+        games_up = f"http://127.0.0.1:{_CE_SCALE_ROUTER_PORT}/ce/games"
+
+    if role == "edge" and games_up and games_up.lower() != "off" and incoming_hop < 2:
+        cat_doc = _fetch_json_internal(f"{games_up}/api/market/catalog", headers=hop_hdrs)
+        bun_doc = _fetch_json_internal(f"{games_up}/api/market/bundles", headers=hop_hdrs)
+        if cat_doc and isinstance(cat_doc.get("items"), list):
+            raw_items = cat_doc["items"]
+            raw_bundles = bun_doc.get("bundles", []) if bun_doc and isinstance(bun_doc.get("bundles"), list) else []
+            live_connected = True
+            upstream_source = "live:ce://games->ce://market"
+
+    # Layer 1 -> Layer 2 (or direct fallback): query ce://market (cell:ce.market@2.0.0)
+    if not live_connected:
+        market_up = (os.environ.get("CE_MARKET_UPSTREAM") or "").strip().rstrip("/")
+        if not market_up:
+            market_up = f"http://127.0.0.1:{_CE_SCALE_ROUTER_PORT}/ce/market"
+        if market_up.lower() != "off":
+            cat_doc = _fetch_json_internal(f"{market_up}/api/catalog", headers=hop_hdrs)
+            bun_doc = _fetch_json_internal(f"{market_up}/api/bundles", headers=hop_hdrs)
+            if cat_doc and isinstance(cat_doc.get("items"), list):
+                raw_items = cat_doc["items"]
+                raw_bundles = bun_doc.get("bundles", []) if bun_doc and isinstance(bun_doc.get("bundles"), list) else []
+                live_connected = True
+                upstream_source = "live:ce://market"
+
+    # Strict fail-closed CE-SCOPE-20 scrub of all upstream items & bundles
+    items: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    source_items = raw_items if live_connected else _BUNDLED_PUBLIC_MARKET_ITEMS
+    for entry in source_items:
+        sc = _scrub_public_item(entry)
+        if sc and sc["id"] not in seen_ids:
+            seen_ids.add(sc["id"])
+            items.append(sc)
+
+    # Ensure flagship curated CE-Net games are represented cleanly without duplicates
+    for gi in _curated_market_game_items():
+        if gi["id"] not in seen_ids and not any(x["uri"] == gi["uri"] for x in items):
+            seen_ids.add(gi["id"])
+            items.append(gi)
+
+    # If live upstream returned zero public items, fall back fail-closed to bundled public items
+    if not items:
+        for entry in _BUNDLED_PUBLIC_MARKET_ITEMS:
+            sc = _scrub_public_item(entry)
+            if sc and sc["id"] not in seen_ids:
+                seen_ids.add(sc["id"])
+                items.append(sc)
+
+    bundles: list[dict[str, Any]] = []
+    seen_bids: set[str] = set()
+    source_bundles = raw_bundles if (live_connected and raw_bundles) else _BUNDLED_PUBLIC_BUNDLES
+    for b in source_bundles:
+        sb = _scrub_public_bundle(b)
+        if sb and sb["id"] not in seen_bids:
+            seen_bids.add(sb["id"])
+            bundles.append(sb)
+    if not bundles:
+        for b in _BUNDLED_PUBLIC_BUNDLES:
+            sb = _scrub_public_bundle(b)
+            if sb and sb["id"] not in seen_bids:
+                seen_bids.add(sb["id"])
+                bundles.append(sb)
+
+    verticals = {"games_apps": 0, "repos_cells": 0, "agents_compute": 0, "factories_logistics": 0}
+    for it in items:
+        v = it.get("vertical") or "repos_cells"
+        verticals[v] = verticals.get(v, 0) + 1
+
+    snapshot = {
+        "cached_at": _now_iso(),
+        "live_connected": live_connected,
+        "upstream_source": upstream_source,
+        "aggregator_chain": chain,
+        "items": items,
+        "bundles": bundles,
+        "verticals": verticals,
+    }
+    with _MARKET_LOCK:
+        _MARKET_CACHE["ts"] = now
+        _MARKET_CACHE["data"] = snapshot
+    return snapshot
+
+
+def _filter_market_items(
+    items: list[dict[str, Any]],
+    kind: str = "",
+    q: str = "",
+    currency: str = "",
+    vertical: str = "",
+) -> list[dict[str, Any]]:
+    k = kind.strip().lower()
+    cur = currency.strip().upper()
+    vert = vertical.strip().lower()
+    words = [w for w in q.strip().lower().split() if w]
+    out: list[dict[str, Any]] = []
+    for it in items:
+        if k and k != "all" and str(it.get("kind") or "").lower() != k:
+            continue
+        if cur and cur != "ALL" and str(it.get("currency") or "").upper() != cur:
+            continue
+        if vert and vert != "all" and str(it.get("vertical") or "").lower() != vert:
+            continue
+        if words:
+            hay = " ".join([
+                str(it.get("id") or ""),
+                str(it.get("title") or ""),
+                str(it.get("uri") or ""),
+                str(it.get("kind") or ""),
+                str(it.get("vertical") or ""),
+                str(it.get("seller_id") or ""),
+                str(it.get("description") or ""),
+                " ".join(it.get("tags") or []),
+            ]).lower()
+            if not all(w in hay for w in words):
+                continue
+        out.append(it)
+    return out
+
+
+_PUBLIC_MCP_TOOLS = [
+    {
+        "name": "play.list_games",
+        "description": "List all free open-source games & apps on play.ce-net.com enriched with ce://market URIs and versions (read-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "q": {"type": "string", "description": "Optional search query"},
+                "category": {"type": "string", "description": "Optional category filter"},
+            },
+        },
+    },
+    {
+        "name": "market.search",
+        "description": "Search the public ce://market catalog via play.ce-net.com -> ce://games -> ce://market (PublicOpenSource & PublicCommercial only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "q": {"type": "string", "description": "Search text"},
+                "kind": {"type": "string", "description": "Item kind (Game, App, Capability, Cell, Compute, Agent, Factory, Logistics, Service)"},
+                "vertical": {"type": "string", "description": "Vertical (games_apps, repos_cells, agents_compute, factories_logistics)"},
+                "currency": {"type": "string", "description": "Currency filter (USD, KES, EUR)"},
+            },
+        },
+    },
+    {
+        "name": "market.bundles",
+        "description": "List public 1-click starter bundles from ce://market with ce-market-cli install commands.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"q": {"type": "string", "description": "Optional search query"}},
+        },
+    },
+    {
+        "name": "market.status",
+        "description": "Check live recursive aggregator status (play.ce-net.com -> ce://games -> ce://market), counts, verticals, and passkey locks.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+]
+_PUBLIC_MCP_ALLOWED_NAMES = frozenset(t["name"] for t in _PUBLIC_MCP_TOOLS)
+
 
 def _is_admin_request(headers: Any) -> bool:
     expected = (os.environ.get("CE_PLAY_ADMIN_TOKEN") or "").strip()
@@ -696,17 +1531,101 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             self._send_json({"ok": False, "error": f"ce_os_proxy: {e}"}, 502)
 
+    def _incoming_hop(self) -> int:
+        try:
+            return max(0, int(self.headers.get("X-CE-Play-Hop", "0") or 0))
+        except ValueError:
+            return 0
+
+    def _market_status_payload(self, st: dict[str, Any], snap: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "service": "ce-games-aggregator" if _play_role() == "games" else "ce-play-hub",
+            "role": _play_role(),
+            "live_connected": snap["live_connected"],
+            "upstream_source": snap["upstream_source"],
+            "market_uri": "ce://market",
+            "games_uri": "ce://games",
+            "public_edge": "https://play.ce-net.com",
+            "aggregator_chain": snap["aggregator_chain"],
+            "visibility_scope": "PublicOpenSource+PublicCommercial",
+            "org_internal_filtered": True,
+            "item_count": len(snap["items"]),
+            "bundle_count": len(snap["bundles"]),
+            "games_count": len(_all_games(st)),
+            "verticals": snap["verticals"],
+            "passkey_locks": list(_PASSKEY_LOCKS),
+            "vault_uri": "ce://approve",
+            "cached_at": snap["cached_at"],
+        }
+
+    def _capability_manifest_payload(self, st: dict[str, Any], snap: dict[str, Any]) -> dict[str, Any]:
+        role = _play_role()
+        return {
+            "ok": True,
+            "protocol": "TRANA-CAP-CONTENT-1.0",
+            "standard": "CE-PIPELINE-STD-1.0",
+            "cell": "cell:ce.games@1.0.0" if role == "games" else "cell:ce.play_hub@1.0.0",
+            "id": "ce.games" if role == "games" else "ce.play_hub",
+            "name": "games" if role == "games" else "play.ce-net.com",
+            "version": "2.0.0",
+            "kind": "trana.content.provider@1",
+            "ce_uri": "ce://games",
+            "public_url": "https://play.ce-net.com",
+            "depends_on": ["ce://market"] if role == "games" else ["ce://games", "ce://market"],
+            "recursive_chain": snap["aggregator_chain"],
+            "aggregator_chain": snap["aggregator_chain"],
+            "upstream_market_uri": "ce://market",
+            "visibility_scope": "PublicOpenSource+PublicCommercial",
+            "capabilities": [
+                "trana.content:read",
+                "net.scale:app:games",
+                "market.catalog:read:public",
+            ],
+            "featured_capabilities": {
+                "dungeon": {"ce_uri": "ce://dungeon", "version": "0.5.0", "public_url": "https://play.ce-net.com/play-api/dungeon/"},
+                "games": {"ce_uri": "ce://games", "public_url": "https://play.ce-net.com/api/games"},
+                "market": {"ce_uri": "ce://market", "public_url": "https://play.ce-net.com/play-api/market/catalog"},
+                "market_hub": {"ce_uri": "ce://market-hub"},
+            },
+            "mcp": {
+                "public_read_only": "https://play.ce-net.com/mcp",
+                "play_hub": "https://play.ce-net.com/play-api/mcp",
+                "harmony": "https://music.ce-net.com/mcp",
+                "ce_net": "https://ce-net.com/mcp",
+            },
+            "endpoints": {
+                "list_games": "/play-api/list_games",
+                "games_aggregator": "/api/games",
+                "market_status": "/play-api/market/status",
+                "market_catalog": "/play-api/market/catalog",
+                "market_bundles": "/play-api/market/bundles",
+                "mcp": "/mcp",
+            },
+            "games_count": len(_all_games(st)),
+            "market_item_count": len(snap["items"]),
+            "market_bundle_count": len(snap["bundles"]),
+            "passkey_locks": list(_PASSKEY_LOCKS),
+            "vault": "ce://approve",
+        }
+
     def do_GET(self):
         if self._live_game():
             return
         parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
         if parsed.path in ("/os", "/play-api/os") or parsed.path.startswith("/os/") or parsed.path.startswith("/play-api/os/"):
             self._proxy_ce_os("GET")
             return
         if parsed.path in ("/play-api/health", "/health"):
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "service": "ce-play-hub", "catalog_sha256": hashlib.sha256(CATALOG_FILE.read_bytes()).hexdigest(), "games": len(_all_games(st)), "peers": len(st["peers"])})
+            self._send_json({
+                "ok": True, "service": "ce-play-hub", "role": _play_role(),
+                "aggregator_chain": _aggregator_chain(),
+                "catalog_sha256": hashlib.sha256(CATALOG_FILE.read_bytes()).hexdigest(),
+                "games": len(_all_games(st)), "peers": len(st["peers"]),
+            })
             return
         if parsed.path in ("/llms.txt", "/llms-full.txt"):
             fpath = ROOT / parsed.path.lstrip("/")
@@ -729,6 +1648,12 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+        if parsed.path == "/.well-known/ce-capability.json":
+            with _LOCK:
+                st = _load_state()
+            snap = _get_market_snapshot(self._incoming_hop())
+            self._send_json(self._capability_manifest_payload(st, snap))
+            return
         if parsed.path == "/.well-known/ce-play.json":
             with _LOCK:
                 st = _load_state()
@@ -736,13 +1661,116 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 "ok": True, "schema": "ce-dot/play-hub@1", "origin": "https://play.ce-net.com",
                 "games_count": len(_all_games(st)), "publishers_supported": ["steam", "itch", "epic", "gog", "mobile", "web", "federated"],
                 "music_hub": "https://music.ce-net.com", "mcp_url": "https://play.ce-net.com/play-api/mcp",
+                "public_mcp_url": "https://play.ce-net.com/mcp",
+                "capability_manifest": "https://play.ce-net.com/.well-known/ce-capability.json",
+                "market_uri": "ce://market",
+                "games_uri": "ce://games",
+                "aggregator_chain": _aggregator_chain(),
                 "capabilities": {k: {"ce_uri": v["ce_uri"], "public_url": f"https://play.ce-net.com/play-api/{k}/"} for k, v in LIVE_CAP_GAMES.items()},
+            })
+            return
+        if parsed.path in ("/play-api/market/status", "/api/market/status"):
+            with _LOCK:
+                st = _load_state()
+            snap = _get_market_snapshot(self._incoming_hop())
+            self._send_json(self._market_status_payload(st, snap))
+            return
+        if parsed.path in ("/play-api/market/catalog", "/api/market/catalog"):
+            snap = _get_market_snapshot(self._incoming_hop())
+            kind_f = (qs.get("kind") or [""])[0]
+            q_f = (qs.get("q") or [""])[0]
+            cur_f = (qs.get("currency") or [""])[0]
+            vert_f = (qs.get("vertical") or [""])[0]
+            filtered = _filter_market_items(snap["items"], kind=kind_f, q=q_f, currency=cur_f, vertical=vert_f)
+            self._send_json({
+                "ok": True,
+                "uri": "ce://market",
+                "games_uri": "ce://games",
+                "aggregator_chain": snap["aggregator_chain"],
+                "live_connected": snap["live_connected"],
+                "upstream_source": snap["upstream_source"],
+                "visibility_scope": "PublicOpenSource+PublicCommercial",
+                "org_internal_filtered": True,
+                "count": len(filtered),
+                "total": len(snap["items"]),
+                "verticals": snap["verticals"],
+                "passkey_locks": list(_PASSKEY_LOCKS),
+                "vault_uri": "ce://approve",
+                "items": filtered,
+            })
+            return
+        if parsed.path in ("/play-api/market/bundles", "/api/market/bundles"):
+            snap = _get_market_snapshot(self._incoming_hop())
+            q_f = (qs.get("q") or [""])[0].strip().lower()
+            bundles = snap["bundles"]
+            if q_f:
+                bundles = [
+                    b for b in bundles
+                    if q_f in f"{b['id']} {b['title']} {b.get('description', '')} {' '.join(b.get('packages', []))}".lower()
+                ]
+            self._send_json({
+                "ok": True,
+                "uri": "ce://market",
+                "aggregator_chain": snap["aggregator_chain"],
+                "live_connected": snap["live_connected"],
+                "upstream_source": snap["upstream_source"],
+                "visibility_scope": "PublicOpenSource+PublicCommercial",
+                "count": len(bundles),
+                "bundles": bundles,
+            })
+            return
+        if parsed.path == "/api/games":
+            with _LOCK:
+                st = _load_state()
+            snap = _get_market_snapshot(self._incoming_hop())
+            enriched = [_enrich_game(g) for g in _all_games(st)]
+            market_games = _filter_market_items(snap["items"], vertical="games_apps")
+            self._send_json({
+                "ok": True,
+                "uri": "ce://games",
+                "depends_on": ["ce://market"],
+                "aggregator_chain": snap["aggregator_chain"],
+                "live_connected": snap["live_connected"],
+                "upstream_source": snap["upstream_source"],
+                "visibility_scope": "PublicOpenSource+PublicCommercial",
+                "count": len(enriched),
+                "games": enriched,
+                "market_game_items": market_games,
+            })
+            return
+        if parsed.path == "/mcp":
+            snap = _get_market_snapshot(self._incoming_hop())
+            self._send_json({
+                "ok": True,
+                "name": "ce-play-market-public-mcp",
+                "version": "2.0.0",
+                "protocolVersion": "2024-11-05",
+                "transport": "streamable-http",
+                "mode": "read-only-public",
+                "endpoint": "https://play.ce-net.com/mcp",
+                "market_uri": "ce://market",
+                "games_uri": "ce://games",
+                "aggregator_chain": snap["aggregator_chain"],
+                "visibility_scope": "PublicOpenSource+PublicCommercial",
+                "tools": _PUBLIC_MCP_TOOLS,
+                "passkey_locks": list(_PASSKEY_LOCKS),
+                "vault_uri": "ce://approve",
+                "policy": "Read-only public MCP. Mutating, payout, escrow, delete, external-send, or private internal operations return HTTP 403 fail-closed.",
             })
             return
         if parsed.path == "/play-api/list_games":
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "count": len(_all_games(st)), "games": _all_games(st), "peers": st["peers"]})
+            enriched = [_enrich_game(g) for g in _all_games(st)]
+            self._send_json({
+                "ok": True,
+                "count": len(enriched),
+                "aggregator_chain": _aggregator_chain(),
+                "market_uri": "ce://market",
+                "games_uri": "ce://games",
+                "games": enriched,
+                "peers": st["peers"],
+            })
             return
         if parsed.path.startswith("/screenshots/"):
             parsed = parsed._replace(path="/play-static" + parsed.path)
@@ -804,7 +1832,128 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/play-api/list_games":
             with _LOCK:
                 st = _load_state()
-            self._send_json({"ok": True, "count": len(_all_games(st)), "games": _all_games(st), "peers": st["peers"]})
+            enriched = [_enrich_game(g) for g in _all_games(st)]
+            self._send_json({
+                "ok": True,
+                "count": len(enriched),
+                "aggregator_chain": _aggregator_chain(),
+                "market_uri": "ce://market",
+                "games_uri": "ce://games",
+                "games": enriched,
+                "peers": st["peers"],
+            })
+            return
+
+        if parsed.path == "/mcp":
+            rpc_id = payload.get("id")
+            method = str(payload.get("method") or "").strip()
+            params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+            if method == "initialize":
+                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {
+                    "protocolVersion": str(params.get("protocolVersion") or "2024-11-05"),
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": {
+                        "name": "ce-play-market-public-mcp",
+                        "version": "2.0.0",
+                        "websiteUrl": "https://play.ce-net.com",
+                        "marketUri": "ce://market",
+                        "aggregatorChain": _aggregator_chain(),
+                    },
+                }})
+                return
+            if method == "tools/list":
+                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {"tools": _PUBLIC_MCP_TOOLS}})
+                return
+            if method == "tools/call":
+                tn = str(params.get("name") or "").strip()
+                ta = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+                if tn not in _PUBLIC_MCP_ALLOWED_NAMES:
+                    self._send_json({
+                        "jsonrpc": "2.0",
+                        "id": rpc_id,
+                        "error": {
+                            "code": -32003,
+                            "message": f"Forbidden: '{tn}' is not permitted on read-only public /mcp",
+                            "data": {
+                                "reason": "FailClosedPublicMCP",
+                                "allowed_tools": sorted(_PUBLIC_MCP_ALLOWED_NAMES),
+                                "passkey_locks": list(_PASSKEY_LOCKS),
+                                "vault_uri": "ce://approve",
+                            },
+                        },
+                    }, 403)
+                    return
+                # Fail-closed check: reject any attempt to request OrgInternal / private scope
+                arg_blob = json.dumps(ta).lower()
+                if any(tok in arg_blob for tok in ("orginternal", "org_internal", "include_org", "org_id", "owner_sig", "payout", "escrow")):
+                    self._send_json({
+                        "jsonrpc": "2.0",
+                        "id": rpc_id,
+                        "error": {
+                            "code": -32003,
+                            "message": "Forbidden: private internal or passkey-locked parameters denied on public /mcp",
+                            "data": {"reason": "CE-SCOPE-20", "passkey_locks": list(_PASSKEY_LOCKS), "vault_uri": "ce://approve"},
+                        },
+                    }, 403)
+                    return
+                with _LOCK:
+                    st = _load_state()
+                snap = _get_market_snapshot(self._incoming_hop())
+                if tn == "play.list_games":
+                    gl = [_enrich_game(g) for g in _all_games(st)]
+                    q_f = str(ta.get("q") or "").strip().lower()
+                    cat_f = str(ta.get("category") or "").strip().lower()
+                    if cat_f and cat_f != "all":
+                        gl = [g for g in gl if str(g.get("category") or "").lower() == cat_f]
+                    if q_f:
+                        gl = [g for g in gl if q_f in f"{g.get('id','')} {g.get('title','')} {g.get('tagline','')} {' '.join(g.get('tags') or [])}".lower()]
+                    res: dict[str, Any] = {
+                        "ok": True,
+                        "aggregator_chain": snap["aggregator_chain"],
+                        "market_uri": "ce://market",
+                        "count": len(gl),
+                        "games": gl,
+                    }
+                elif tn == "market.search":
+                    filtered = _filter_market_items(
+                        snap["items"],
+                        kind=str(ta.get("kind") or ""),
+                        q=str(ta.get("q") or ""),
+                        currency=str(ta.get("currency") or ""),
+                        vertical=str(ta.get("vertical") or ""),
+                    )
+                    res = {
+                        "ok": True,
+                        "uri": "ce://market",
+                        "aggregator_chain": snap["aggregator_chain"],
+                        "visibility_scope": "PublicOpenSource+PublicCommercial",
+                        "count": len(filtered),
+                        "items": filtered,
+                    }
+                elif tn == "market.bundles":
+                    q_f = str(ta.get("q") or "").strip().lower()
+                    bl = snap["bundles"]
+                    if q_f:
+                        bl = [b for b in bl if q_f in f"{b['id']} {b['title']} {' '.join(b.get('packages', []))}".lower()]
+                    res = {
+                        "ok": True,
+                        "uri": "ce://market",
+                        "aggregator_chain": snap["aggregator_chain"],
+                        "count": len(bl),
+                        "bundles": bl,
+                    }
+                else:  # market.status
+                    res = self._market_status_payload(st, snap)
+                self._send_json({
+                    "jsonrpc": "2.0",
+                    "id": rpc_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(res, indent=2)}],
+                        "structuredContent": res,
+                    },
+                })
+                return
+            self._send_json({"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32601, "message": f"Unknown method: {method}"}}, 403 if any(w in method.lower() for w in ("write", "delete", "pay", "mutate", "admin", "private")) else 200)
             return
 
         if parsed.path == "/play-api/report":
@@ -980,15 +2129,26 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                     {"name": "publish_game", "description": "Publish any open-source HTTPS game live to play.ce-net.com", "inputSchema": {"type": "object", "required": ["title"], "properties": {"title": {"type": "string"}, "play_url": {"type": "string"}, "github_url": {"type": "string"}, "license": {"type": "string"}, "author": {"type": "string"}}}},
                     {"name": "export_publisher_bundle", "description": "Generate multi-publisher manifests (Steam VDF, itch.io butler, Epic BPT, GOG, Mobile, Federated + ce-net attribution)", "inputSchema": {"type": "object", "properties": {"game_id": {"type": "string"}, "publisher": {"type": "string"}}}},
                     {"name": "get_starter_guide", "description": "Fetch play.ce-net.com llms.txt onboarding guide, SKILL.md install command & starter zip API", "inputSchema": {"type": "object", "properties": {}}},
-                ]}})
+                ] + _PUBLIC_MCP_TOOLS}})
                 return
             if method == "tools/call":
                 tn = params.get("name")
                 ta = params.get("arguments") or {}
                 with _LOCK:
                     st = _load_state()
-                if tn == "list_games":
-                    res = {"ok": True, "count": len(_all_games(st)), "games": _all_games(st)}
+                if tn in ("list_games", "play.list_games"):
+                    gl = [_enrich_game(g) for g in _all_games(st)]
+                    res = {"ok": True, "count": len(gl), "aggregator_chain": _aggregator_chain(), "market_uri": "ce://market", "games": gl}
+                elif tn == "market.search":
+                    snap = _get_market_snapshot(self._incoming_hop())
+                    filtered = _filter_market_items(snap["items"], kind=str(ta.get("kind") or ""), q=str(ta.get("q") or ""), currency=str(ta.get("currency") or ""), vertical=str(ta.get("vertical") or ""))
+                    res = {"ok": True, "uri": "ce://market", "aggregator_chain": snap["aggregator_chain"], "count": len(filtered), "items": filtered}
+                elif tn == "market.bundles":
+                    snap = _get_market_snapshot(self._incoming_hop())
+                    res = {"ok": True, "uri": "ce://market", "aggregator_chain": snap["aggregator_chain"], "count": len(snap["bundles"]), "bundles": snap["bundles"]}
+                elif tn == "market.status":
+                    snap = _get_market_snapshot(self._incoming_hop())
+                    res = self._market_status_payload(st, snap)
                 elif tn == "export_publisher_bundle":
                     g = next((x for x in _all_games(st) if x["id"] == ta.get("game_id")), _all_games(st)[0])
                     res = generate_publisher_bundle(g, str(ta.get("publisher") or "all"), ta)
@@ -1000,6 +2160,9 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                         "skill_md": "https://play.ce-net.com/skills/ce-game-builder/SKILL.md",
                         "starter_zip_endpoint": "POST https://play.ce-net.com/play-api/download_game_starter_zip",
                         "harmony_mcp": "https://music.ce-net.com/mcp",
+                        "market_uri": "ce://market",
+                        "public_mcp": "https://play.ce-net.com/mcp",
+                        "aggregator_chain": _aggregator_chain(),
                     }
                 else:
                     res = {"ok": False, "error": f"Unknown tool: {tn}"}

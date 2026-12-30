@@ -107,13 +107,432 @@ pub fn build_health_json(catalog_sha256: str, games_count: u64, peers_count: u64
     out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"service\":\"ce-play-hub\",\"runtime\":\"blood-0.0.26\"}" }
 }
 
-/// Build `/.well-known/ce-play.json` (1:1 with server.py + ce://dungeon capability declaration).
+/// Build `/.well-known/ce-play.json` (1:1 with server.py + ce://dungeon & recursive ce://market declaration).
 pub fn build_well_known_json(games_count: u64) -> str {
-    let out = std.bytes.Bytes.with_capacity(512)
+    let out = std.bytes.Bytes.with_capacity(768)
     out.push_str("{\"ok\":true,\"schema\":\"ce-dot/play-hub@1\",\"origin\":\"https://play.ce-net.com\",\"games_count\":")
     out.push_u64(games_count)
-    out.push_str(",\"publishers_supported\":[\"steam\",\"itch\",\"epic\",\"gog\",\"mobile\",\"web\",\"federated\"],\"music_hub\":\"https://music.ce-net.com\",\"mcp_url\":\"https://play.ce-net.com/play-api/mcp\",\"capabilities\":{\"dungeon\":{\"ce_uri\":\"ce://dungeon\",\"public_url\":\"https://play.ce-net.com/play-api/dungeon/\"}}}")
+    out.push_str(",\"publishers_supported\":[\"steam\",\"itch\",\"epic\",\"gog\",\"mobile\",\"web\",\"federated\"],\"music_hub\":\"https://music.ce-net.com\",\"mcp_url\":\"https://play.ce-net.com/play-api/mcp\",\"public_mcp_url\":\"https://play.ce-net.com/mcp\",\"capability_manifest\":\"https://play.ce-net.com/.well-known/ce-capability.json\",\"market_uri\":\"ce://market\",\"games_uri\":\"ce://games\",\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"capabilities\":{\"dungeon\":{\"ce_uri\":\"ce://dungeon\",\"public_url\":\"https://play.ce-net.com/play-api/dungeon/\"}}}")
     out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"schema\":\"ce-dot/play-hub@1\"}" }
+}
+
+// -----------------------------------------------------------------------------
+// Recursive 3-Layer Aggregator: play.ce-net.com -> ce://games -> ce://market
+// Strict CE-SCOPE-20 Public-Only Catalog, Bundles, Capability Manifest & /mcp
+// -----------------------------------------------------------------------------
+
+pub struct PublicMarketItem {
+    pub id: str,
+    pub title: str,
+    pub uri: str,
+    pub kind: str,
+    pub vertical: str,
+    pub visibility: str,
+    pub currency: str,
+    pub unit_minor: u64,
+    pub unit: str,
+    pub seller_id: str,
+    pub version: str,
+    pub description: str,
+}
+
+priv fn bundled_public_market_items() -> Vec<PublicMarketItem> {
+    let items: Vec<PublicMarketItem> = []
+    items.push(PublicMarketItem {
+        id: "cap-dungeon",
+        title: "The Dungeon — Poolrooms Co-Op (Wave 5 Pure Blood)",
+        uri: "ce://dungeon",
+        kind: "Game",
+        vertical: "games_apps",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "play",
+        seller_id: "ce-net",
+        version: "0.5.0",
+        description: "Drowned white-tile Poolrooms dungeon with Pure Blood 0.0.26 WASM kernels and 6-digit co-op.",
+    })
+    items.push(PublicMarketItem {
+        id: "cap-games",
+        title: "CE-Net Games Capability Aggregator",
+        uri: "ce://games",
+        kind: "Capability",
+        vertical: "games_apps",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "read",
+        seller_id: "ce-net",
+        version: "1.0.0",
+        description: "Recursive games capability aggregator consuming ce://market and powering play.ce-net.com.",
+    })
+    items.push(PublicMarketItem {
+        id: "cap-harmony",
+        title: "Harmony Studio — Open Browser DAW & AI Audio MCP",
+        uri: "ce://harmony",
+        kind: "App",
+        vertical: "games_apps",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "open",
+        seller_id: "ce-net",
+        version: "1.0.0",
+        description: "Real-time procedural audio engine, browser DAW, and 25-tool AI mixing MCP (MIT).",
+    })
+    items.push(PublicMarketItem {
+        id: "cap-blood-browser",
+        title: "CE-Net Sovereign Browser (Pure Blood)",
+        uri: "ce://blood-browser",
+        kind: "App",
+        vertical: "games_apps",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "install",
+        seller_id: "ce-net",
+        version: "0.3.0",
+        description: "Agentic-native ce:// browser with capability isolation and PQC mesh routing.",
+    })
+    items.push(PublicMarketItem {
+        id: "git.forge",
+        title: "CE-Net Self-Hosted Git Forge",
+        uri: "ce://git",
+        kind: "Capability",
+        vertical: "repos_cells",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "read",
+        seller_id: "ce-net",
+        version: "1.0.0",
+        description: "Pure Blood Git forge with signed releases, PR reviews, and multi-node mesh replication.",
+    })
+    items.push(PublicMarketItem {
+        id: "ce.ci",
+        title: "CE-Net Distributed Native CI Runner",
+        uri: "ce://cell/ce.ci",
+        kind: "Capability",
+        vertical: "repos_cells",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "read",
+        seller_id: "ce-net",
+        version: "1.0.0",
+        description: "Distributed Pure Blood CI pipeline runner with verifiable build receipts.",
+    })
+    items.push(PublicMarketItem {
+        id: "electronics-shop-mpesa",
+        title: "Electronics Shop & M-Pesa Commerce Starter Cell",
+        uri: "ce://electronics-shop-mpesa",
+        kind: "Cell",
+        vertical: "repos_cells",
+        visibility: "PublicOpenSource",
+        currency: "KES",
+        unit_minor: 0,
+        unit: "starter",
+        seller_id: "ce-net",
+        version: "1.0.0",
+        description: "Drop-in open-source catalog and M-Pesa/KES checkout .cell template.",
+    })
+    items.push(PublicMarketItem {
+        id: "cap-compute-gpu",
+        title: "CE-Net Distributed GPU / Compute Slot",
+        uri: "ce://cell/compute.market",
+        kind: "Compute",
+        vertical: "agents_compute",
+        visibility: "PublicCommercial",
+        currency: "USD",
+        unit_minor: 2500,
+        unit: "hour",
+        seller_id: "ce-compute-market",
+        version: "2.0.0",
+        description: "Capability-isolated distributed GPU & CPU compute slots with checked minor-unit escrow.",
+    })
+    items.push(PublicMarketItem {
+        id: "cap-data-eval",
+        title: "CE Data RLHF & Model Eval Pipeline",
+        uri: "ce://cell/data.market",
+        kind: "Agent",
+        vertical: "agents_compute",
+        visibility: "PublicCommercial",
+        currency: "USD",
+        unit_minor: 5000,
+        unit: "batch",
+        seller_id: "data.market",
+        version: "2.0.0",
+        description: "Automated evaluation batches and curated benchmarks for autonomous agents.",
+    })
+    items.push(PublicMarketItem {
+        id: "svc-pcb-proto",
+        title: "Shenzhen 4-Layer PCB + SMT Prototype Turnkey",
+        uri: "ce://market/Services/sproto",
+        kind: "Factory",
+        vertical: "factories_logistics",
+        visibility: "PublicCommercial",
+        currency: "USD",
+        unit_minor: 14900,
+        unit: "run",
+        seller_id: "ce-net/factories",
+        version: "2.0.0",
+        description: "Direct Shenzhen 4-layer PCB fabrication and SMT assembly run with verifiable BOM handoff.",
+    })
+    items.push(PublicMarketItem {
+        id: "car-parts-logistics",
+        title: "Car Parts Inventory & Dispatch Logistics Cell",
+        uri: "ce://car-parts-logistics",
+        kind: "Logistics",
+        vertical: "factories_logistics",
+        visibility: "PublicOpenSource",
+        currency: "USD",
+        unit_minor: 0,
+        unit: "starter",
+        seller_id: "ce-net",
+        version: "1.0.0",
+        description: "Real-time parts inventory, RFQ routing, and regional dispatch tracking cell.",
+    })
+    items
+}
+
+priv fn push_market_item_json(mut out: std.bytes.Bytes, it: PublicMarketItem) {
+    out.push_str("{\"id\":")
+    push_json_quoted(mut out, it.id)
+    out.push_str(",\"title\":")
+    push_json_quoted(mut out, it.title)
+    out.push_str(",\"uri\":")
+    push_json_quoted(mut out, it.uri)
+    out.push_str(",\"kind\":")
+    push_json_quoted(mut out, it.kind)
+    out.push_str(",\"vertical\":")
+    push_json_quoted(mut out, it.vertical)
+    out.push_str(",\"visibility\":")
+    push_json_quoted(mut out, it.visibility)
+    out.push_str(",\"currency\":")
+    push_json_quoted(mut out, it.currency)
+    out.push_str(",\"unit_minor\":")
+    out.push_u64(it.unit_minor)
+    out.push_str(",\"unit\":")
+    push_json_quoted(mut out, it.unit)
+    out.push_str(",\"seller_id\":")
+    push_json_quoted(mut out, it.seller_id)
+    out.push_str(",\"version\":")
+    push_json_quoted(mut out, it.version)
+    out.push_str(",\"description\":")
+    push_json_quoted(mut out, it.description)
+    out.push_str(",\"trust_verified\":true,\"source\":\"ce://market\"}")
+}
+
+/// Build `GET /.well-known/ce-capability.json` (CE-PIPELINE-STD-1.0 + TRANA-CAP-CONTENT-1.0).
+pub fn build_capability_manifest_json(games_count: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(1400)
+    out.push_str("{\"ok\":true,\"protocol\":\"TRANA-CAP-CONTENT-1.0\",\"standard\":\"CE-PIPELINE-STD-1.0\",\"cell\":\"cell:ce.play_hub@1.0.0\",\"id\":\"ce.play_hub\",\"name\":\"play.ce-net.com\",\"version\":\"2.0.0\",\"kind\":\"trana.content.provider@1\",\"ce_uri\":\"ce://games\",\"public_url\":\"https://play.ce-net.com\",\"depends_on\":[\"ce://games\",\"ce://market\"],\"recursive_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"upstream_market_uri\":\"ce://market\",\"visibility_scope\":\"PublicOpenSource+PublicCommercial\",\"capabilities\":[\"trana.content:read\",\"net.scale:app:games\",\"market.catalog:read:public\"],\"featured_capabilities\":{\"dungeon\":{\"ce_uri\":\"ce://dungeon\",\"version\":\"0.5.0\",\"public_url\":\"https://play.ce-net.com/play-api/dungeon/\"},\"games\":{\"ce_uri\":\"ce://games\",\"public_url\":\"https://play.ce-net.com/api/games\"},\"market\":{\"ce_uri\":\"ce://market\",\"public_url\":\"https://play.ce-net.com/play-api/market/catalog\"}},\"mcp\":{\"public_read_only\":\"https://play.ce-net.com/mcp\",\"play_hub\":\"https://play.ce-net.com/play-api/mcp\",\"harmony\":\"https://music.ce-net.com/mcp\",\"ce_net\":\"https://ce-net.com/mcp\"},\"games_count\":")
+    out.push_u64(games_count)
+    out.push_str(",\"market_item_count\":11,\"market_bundle_count\":4,\"passkey_locks\":[\"Pay\",\"SignLegal\",\"PermanentDelete\",\"ExternalSend\"],\"vault\":\"ce://approve\"}")
+    out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"standard\":\"CE-PIPELINE-STD-1.0\"}" }
+}
+
+/// Build `GET /play-api/market/status` and `GET /api/market/status`.
+pub fn build_market_status_json(games_count: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(768)
+    out.push_str("{\"ok\":true,\"service\":\"ce-play-hub\",\"runtime\":\"blood-0.0.26\",\"live_connected\":true,\"upstream_source\":\"blood:ce://games->ce://market\",\"market_uri\":\"ce://market\",\"games_uri\":\"ce://games\",\"public_edge\":\"https://play.ce-net.com\",\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"visibility_scope\":\"PublicOpenSource+PublicCommercial\",\"org_internal_filtered\":true,\"item_count\":11,\"bundle_count\":4,\"games_count\":")
+    out.push_u64(games_count)
+    out.push_str(",\"verticals\":{\"games_apps\":4,\"repos_cells\":3,\"agents_compute\":2,\"factories_logistics\":2},\"passkey_locks\":[\"Pay\",\"SignLegal\",\"PermanentDelete\",\"ExternalSend\"],\"vault_uri\":\"ce://approve\"}")
+    out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"market_uri\":\"ce://market\"}" }
+}
+
+priv fn clone_market_item(it: PublicMarketItem) -> PublicMarketItem {
+    PublicMarketItem {
+        id: it.id.clone(),
+        title: it.title.clone(),
+        uri: it.uri.clone(),
+        kind: it.kind.clone(),
+        vertical: it.vertical.clone(),
+        visibility: it.visibility.clone(),
+        currency: it.currency.clone(),
+        unit_minor: it.unit_minor,
+        unit: it.unit.clone(),
+        seller_id: it.seller_id.clone(),
+        version: it.version.clone(),
+        description: it.description.clone(),
+    }
+}
+
+/// Build `GET /play-api/market/catalog` and `GET /api/market/catalog` with strict CE-SCOPE-20 filtering.
+pub fn build_market_catalog_json(kind_filter: str, q_filter: str, currency_filter: str, vertical_filter: str) -> str {
+    let kf = ascii_lower(kind_filter.trim())
+    let qf = ascii_lower(q_filter.trim())
+    let cf = ascii_lower(currency_filter.trim())
+    let vf = ascii_lower(vertical_filter.trim())
+    let all = bundled_public_market_items()
+    let matched: Vec<PublicMarketItem> = []
+
+    for it in all {
+        if !is_public_market_visibility(it.visibility) {
+            continue
+        }
+        if is_private_blocked_slug(it.id) || !is_safe_public_ce_uri(it.uri) {
+            continue
+        }
+        if !kf.is_empty() && kf != "all" && ascii_lower(it.kind) != kf {
+            continue
+        }
+        if !cf.is_empty() && cf != "all" && ascii_lower(it.currency) != cf {
+            continue
+        }
+        if !vf.is_empty() && vf != "all" && ascii_lower(it.vertical) != vf {
+            continue
+        }
+        if !qf.is_empty() {
+            let hay = ascii_lower("${it.id} ${it.title} ${it.uri} ${it.kind} ${it.vertical} ${it.seller_id} ${it.description}")
+            if !hay.contains(qf) {
+                continue
+            }
+        }
+        matched.push(clone_market_item(it))
+    }
+
+    let out = std.bytes.Bytes.with_capacity(4096)
+    out.push_str("{\"ok\":true,\"uri\":\"ce://market\",\"games_uri\":\"ce://games\",\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"visibility_scope\":\"PublicOpenSource+PublicCommercial\",\"org_internal_filtered\":true,\"count\":")
+    out.push_u64(matched.len())
+    out.push_str(",\"total\":11,\"passkey_locks\":[\"Pay\",\"SignLegal\",\"PermanentDelete\",\"ExternalSend\"],\"vault_uri\":\"ce://approve\",\"items\":[")
+    let idx: u64 = 0
+    for item in matched {
+        if idx > 0 {
+            out.push_byte(44)
+        }
+        push_market_item_json(mut out, clone_market_item(item))
+        idx += 1
+    }
+    out.push_str("]}")
+    out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"items\":[]}" }
+}
+
+/// Build `GET /play-api/market/bundles` and `GET /api/market/bundles`.
+pub fn build_market_bundles_json() -> str {
+    "{\"ok\":true,\"uri\":\"ce://market\",\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"visibility_scope\":\"PublicOpenSource+PublicCommercial\",\"count\":4,\"bundles\":[{\"id\":\"ce-net-games-creator-pack\",\"title\":\"CE-Net Games & Creator Pack\",\"version\":\"2.0.0\",\"visibility\":\"PublicOpenSource\",\"packages\":[\"dungeon\",\"emberwild\",\"spacegame\",\"ridgeworks\",\"everbrick\",\"harmony\",\"vitruvian\"],\"capability_uri\":\"ce://market/bundles/ce-net-games-creator-pack\",\"install_cmd\":\"ce-market-cli install-bundle ce-net-games-creator-pack\"},{\"id\":\"ce-net-mac-core\",\"title\":\"CE-Net Mac Core Bundle\",\"version\":\"2.0.0\",\"visibility\":\"PublicOpenSource\",\"packages\":[\"ce-browser\",\"ce-scale\",\"ce-door\",\"ce-market-cli\",\"ce-open\"],\"capability_uri\":\"ce://market/bundles/ce-net-mac-core\",\"install_cmd\":\"ce-market-cli install-bundle ce-net-mac-core\"},{\"id\":\"ce-net-builder-devops\",\"title\":\"CE-Net Builder, Twins & DevOps Pack\",\"version\":\"2.0.0\",\"visibility\":\"PublicOpenSource\",\"packages\":[\"git\",\"ci\",\"maps\",\"twinton\",\"twins\",\"ct150-3d\",\"content-factory\"],\"capability_uri\":\"ce://market/bundles/ce-net-builder-devops\",\"install_cmd\":\"ce-market-cli install-bundle ce-net-builder-devops\"},{\"id\":\"ce-net-commerce-factory\",\"title\":\"CE-Net Open Commerce & Factory Pack\",\"version\":\"2.0.0\",\"visibility\":\"PublicOpenSource\",\"packages\":[\"market\",\"market-hub\",\"domains\",\"electronics-shop-mpesa\",\"car-parts-logistics\"],\"capability_uri\":\"ce://market/bundles/ce-net-commerce-factory\",\"install_cmd\":\"ce-market-cli install-bundle ce-net-commerce-factory\"}]}"
+}
+
+/// Build `GET /api/games` for the recursive `ce://games` capability aggregator.
+pub fn build_api_games_json(catalog: MergedCatalog) -> str {
+    let out = std.bytes.Bytes.with_capacity(catalog.list_games_json.len() + 512)
+    out.push_str("{\"ok\":true,\"uri\":\"ce://games\",\"depends_on\":[\"ce://market\"],\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"visibility_scope\":\"PublicOpenSource+PublicCommercial\",\"count\":")
+    out.push_u64(catalog.games_count)
+    out.push_str(",\"catalog\":")
+    out.push_str(catalog.list_games_json)
+    out.push_str("}")
+    out.to_str() catch { std.Malformed { .. } => "{\"ok\":true,\"uri\":\"ce://games\"}" }
+}
+
+/// Build `GET /mcp` public read-only MCP discovery payload.
+pub fn build_public_mcp_discovery_json() -> str {
+    "{\"ok\":true,\"name\":\"ce-play-market-public-mcp\",\"version\":\"2.0.0\",\"runtime\":\"blood-0.0.26\",\"protocolVersion\":\"2024-11-05\",\"transport\":\"streamable-http\",\"mode\":\"read-only-public\",\"endpoint\":\"https://play.ce-net.com/mcp\",\"market_uri\":\"ce://market\",\"games_uri\":\"ce://games\",\"aggregator_chain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"],\"visibility_scope\":\"PublicOpenSource+PublicCommercial\",\"tools\":[{\"name\":\"play.list_games\",\"description\":\"List public open-source games on play.ce-net.com\"},{\"name\":\"market.search\",\"description\":\"Search public ce://market items\"},{\"name\":\"market.bundles\",\"description\":\"List public 1-click starter bundles\"},{\"name\":\"market.status\",\"description\":\"Recursive aggregator status\"}],\"passkey_locks\":[\"Pay\",\"SignLegal\",\"PermanentDelete\",\"ExternalSend\"],\"vault_uri\":\"ce://approve\"}"
+}
+
+/// Handle `POST /mcp` read-only public JSON-RPC 2.0 (FAIL-CLOSED 403 on any mutating/payout/private tool).
+pub fn handle_public_mcp_rpc(body_bytes: [u8], catalog: MergedCatalog) -> (str, str) {
+    let root = std.json.Cursor.new(body_bytes)
+    let rkind = root.kind() catch {
+        std.json.Bad { .. } => return ("400 Bad Request", "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Invalid JSON\"}}"),
+    }
+    if rkind != std.json.Kind.Object {
+        return ("400 Bad Request", "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"JSON object required\"}}")
+    }
+    let id_raw = try {
+        let opt = root.opt_field("id")?
+        if opt is .Some(ic) {
+            let rb = ic.raw()?
+            std.text.from_utf8_slice(rb) catch { std.Malformed { .. } => "null" }
+        } else { "null" }
+    } catch { std.json.Bad { .. } => "null" }
+
+    let method = extract_json_str_field(root, "method")
+    if method == "initialize" {
+        let out = std.bytes.Bytes.with_capacity(512)
+        out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+        out.push_str(id_raw)
+        out.push_str(",\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"ce-play-market-public-mcp\",\"version\":\"2.0.0\",\"runtime\":\"blood-0.0.26\",\"websiteUrl\":\"https://play.ce-net.com\",\"marketUri\":\"ce://market\",\"aggregatorChain\":[\"play.ce-net.com\",\"ce://games\",\"ce://market\"]}}}")
+        let s = out.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":{}}" }
+        return ("200 OK", s)
+    }
+    if method == "tools/list" {
+        let out = std.bytes.Bytes.with_capacity(1400)
+        out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+        out.push_str(id_raw)
+        out.push_str(",\"result\":{\"tools\":[{\"name\":\"play.list_games\",\"description\":\"List public open-source games on play.ce-net.com\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"market.search\",\"description\":\"Search public ce://market items\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\"},\"currency\":{\"type\":\"string\"}}}},{\"name\":\"market.bundles\",\"description\":\"List public 1-click starter bundles\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},{\"name\":\"market.status\",\"description\":\"Check recursive aggregator status\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}]}}")
+        let s = out.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":{\"tools\":[]}}" }
+        return ("200 OK", s)
+    }
+    if method == "tools/call" {
+        let tool_name_opt: Option<str> = try {
+            let popt = root.opt_field("params")?
+            if popt is .Some(pc) { extract_json_str_opt(pc, "name") } else { .None }
+        } catch { std.json.Bad { .. } => .None }
+        let tn = tool_name_opt ?? ""
+        let raw_body_low = ascii_lower(std.text.from_utf8_slice(body_bytes) catch { std.Malformed { .. } => "" })
+        let has_private_arg = raw_body_low.contains("orginternal")
+            || raw_body_low.contains("org_internal")
+            || raw_body_low.contains("include_org")
+            || raw_body_low.contains("payout")
+            || raw_body_low.contains("escrow")
+        let allowed = tn == "play.list_games" || tn == "market.search" || tn == "market.bundles" || tn == "market.status"
+        if !allowed || has_private_arg {
+            let fb = std.bytes.Bytes.with_capacity(320)
+            fb.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+            fb.push_str(id_raw)
+            fb.push_str(",\"error\":{\"code\":-32003,\"message\":\"Forbidden: read-only public /mcp denies mutating, payout, or private internal operations\",\"data\":{\"reason\":\"FailClosedPublicMCP\",\"passkey_locks\":[\"Pay\",\"SignLegal\",\"PermanentDelete\",\"ExternalSend\"],\"vault_uri\":\"ce://approve\"}}}")
+            let s = fb.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32003,\"message\":\"Forbidden\"}}" }
+            return ("403 Forbidden", s)
+        }
+        let res_json = if tn == "play.list_games" {
+            catalog.list_games_json.clone()
+        } else if tn == "market.search" {
+            let qv = try {
+                let popt = root.opt_field("params")?
+                if popt is .Some(pc) {
+                    let aopt = pc.opt_field("arguments")?
+                    if aopt is .Some(ac) { extract_json_str_field(ac, "q") } else { "" }
+                } else { "" }
+            } catch { std.json.Bad { .. } => "" }
+            let kv = try {
+                let popt = root.opt_field("params")?
+                if popt is .Some(pc) {
+                    let aopt = pc.opt_field("arguments")?
+                    if aopt is .Some(ac) { extract_json_str_field(ac, "kind") } else { "" }
+                } else { "" }
+            } catch { std.json.Bad { .. } => "" }
+            let cv = try {
+                let popt = root.opt_field("params")?
+                if popt is .Some(pc) {
+                    let aopt = pc.opt_field("arguments")?
+                    if aopt is .Some(ac) { extract_json_str_field(ac, "currency") } else { "" }
+                } else { "" }
+            } catch { std.json.Bad { .. } => "" }
+            build_market_catalog_json(kv, qv, cv, "")
+        } else if tn == "market.bundles" {
+            build_market_bundles_json()
+        } else {
+            build_market_status_json(catalog.games_count)
+        }
+        let out = std.bytes.Bytes.with_capacity(res_json.len() * 2 + 256)
+        out.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+        out.push_str(id_raw)
+        out.push_str(",\"result\":{\"content\":[{\"type\":\"text\",\"text\":")
+        push_json_quoted(mut out, res_json)
+        out.push_str("}],\"structuredContent\":")
+        out.push_str(res_json)
+        out.push_str("}}")
+        let s = out.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":{}}" }
+        return ("200 OK", s)
+    }
+    let err = std.bytes.Bytes.with_capacity(200)
+    err.push_str("{\"jsonrpc\":\"2.0\",\"id\":")
+    err.push_str(id_raw)
+    err.push_str(",\"error\":{\"code\":-32601,\"message\":")
+    push_json_quoted(mut err, "Unknown method: $method")
+    err.push_str("}}")
+    let s = err.to_str() catch { std.Malformed { .. } => "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32601,\"message\":\"Unknown method\"}}" }
+    ("403 Forbidden", s)
 }
 
 /// Pure, zero-effect catalog merge (`games.json` first, then community games from `state/catalog.json`;

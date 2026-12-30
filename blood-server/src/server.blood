@@ -763,6 +763,43 @@ priv fn run_http_worker(
                         let wire = build_json_wire("200 OK", cat.well_known_json, head)
                         let _ = send_all_quiet(conn, wire.view_of())
                     },
+                    .ServeCapabilityManifest { head } => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let body = build_capability_manifest_json(cat.games_count)
+                        let wire = build_json_wire("200 OK", body, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeMarketStatus { head } => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let body = build_market_status_json(cat.games_count)
+                        let wire = build_json_wire("200 OK", body, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeMarketCatalog { query, head } => {
+                        let kind_f = query_param_value(query, "kind")
+                        let q_f = query_param_value(query, "q")
+                        let cur_f = query_param_value(query, "currency")
+                        let vert_f = query_param_value(query, "vertical")
+                        let body = build_market_catalog_json(kind_f, q_f, cur_f, vert_f)
+                        let wire = build_json_wire("200 OK", body, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeMarketBundles { head } => {
+                        let body = build_market_bundles_json()
+                        let wire = build_json_wire("200 OK", body, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServeApiGames { head } => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let body = build_api_games_json(cat)
+                        let wire = build_json_wire("200 OK", body, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .ServePublicMcpGet { head } => {
+                        let body = build_public_mcp_discovery_json()
+                        let wire = build_json_wire("200 OK", body, head)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
                     .ServeListGames { head } => {
                         let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
                         let wire = build_json_wire("200 OK", cat.list_games_json, head)
@@ -811,6 +848,12 @@ priv fn run_http_worker(
                         let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
                         let body_json = handle_mcp_rpc(req.body_bytes.view_of(), cat)
                         let wire = build_json_wire("200 OK", body_json, false)
+                        let _ = send_all_quiet(conn, wire.view_of())
+                    },
+                    .HandlePostPublicMcp => {
+                        let cat = load_merged_catalog_from_disk(cfg.root_dir, cfg.state_dir, cfg.workers)
+                        let (status, body_json) = handle_public_mcp_rpc(req.body_bytes.view_of(), cat)
+                        let wire = build_json_wire(status, body_json, false)
                         let _ = send_all_quiet(conn, wire.view_of())
                     },
                 }

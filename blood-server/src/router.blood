@@ -33,6 +33,12 @@ pub enum RouteDecision {
     },
     ServeHealth { head: bool },
     ServeWellKnown { head: bool },
+    ServeCapabilityManifest { head: bool },
+    ServeMarketStatus { head: bool },
+    ServeMarketCatalog { query: str, head: bool },
+    ServeMarketBundles { head: bool },
+    ServeApiGames { head: bool },
+    ServePublicMcpGet { head: bool },
     ServeListGames { head: bool },
     ServeRootFile { rel_path: str, content_type: str, req_path: str, head: bool },
     ServeSkillFile { rel_path: str, head: bool },
@@ -45,6 +51,7 @@ pub enum RouteDecision {
     HandlePostReport { headers: Vec<HttpHeader> },
     HandlePostRegisterPeer { headers: Vec<HttpHeader> },
     HandlePostMcp,
+    HandlePostPublicMcp,
 }
 
 // -----------------------------------------------------------------------------
@@ -387,6 +394,24 @@ pub fn dispatch_request_head(head_text: str) -> RouteDecision {
         if decoded_path == "/.well-known/ce-play.json" {
             return .ServeWellKnown { head: is_head }
         }
+        if decoded_path == "/.well-known/ce-capability.json" {
+            return .ServeCapabilityManifest { head: is_head }
+        }
+        if decoded_path == "/play-api/market/status" || decoded_path == "/api/market/status" {
+            return .ServeMarketStatus { head: is_head }
+        }
+        if decoded_path == "/play-api/market/catalog" || decoded_path == "/api/market/catalog" {
+            return .ServeMarketCatalog { query: query, head: is_head }
+        }
+        if decoded_path == "/play-api/market/bundles" || decoded_path == "/api/market/bundles" {
+            return .ServeMarketBundles { head: is_head }
+        }
+        if decoded_path == "/api/games" {
+            return .ServeApiGames { head: is_head }
+        }
+        if decoded_path == "/mcp" {
+            return .ServePublicMcpGet { head: is_head }
+        }
         if decoded_path == "/play-api/list_games" {
             return .ServeListGames { head: is_head }
         }
@@ -481,6 +506,9 @@ pub fn dispatch_request_head(head_text: str) -> RouteDecision {
         }
         if decoded_path == "/play-api/mcp" {
             return .HandlePostMcp
+        }
+        if decoded_path == "/mcp" {
+            return .HandlePostPublicMcp
         }
         return .SendWire { bytes: build_error_json_wire("404 Not Found", "Not found", false) }
     }
