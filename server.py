@@ -1589,18 +1589,20 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 "market_hub": {"ce_uri": "ce://market-hub"},
             },
             "mcp": {
-                "public_read_only": "https://play.ce-net.com/mcp",
+                "public_read_only": "https://play.ce-net.com/play-api/mcp",
                 "play_hub": "https://play.ce-net.com/play-api/mcp",
+                "mesh_games": "ce://games/mcp",
                 "harmony": "https://music.ce-net.com/mcp",
                 "ce_net": "https://ce-net.com/mcp",
             },
             "endpoints": {
+                "capability_manifest": "/play-api/capability.json",
                 "list_games": "/play-api/list_games",
                 "games_aggregator": "/api/games",
                 "market_status": "/play-api/market/status",
                 "market_catalog": "/play-api/market/catalog",
                 "market_bundles": "/play-api/market/bundles",
-                "mcp": "/mcp",
+                "mcp": "/play-api/mcp",
             },
             "games_count": len(_all_games(st)),
             "market_item_count": len(snap["items"]),
@@ -1648,7 +1650,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
-        if parsed.path == "/.well-known/ce-capability.json":
+        if parsed.path in ("/.well-known/ce-capability.json", "/play-api/capability.json"):
             with _LOCK:
                 st = _load_state()
             snap = _get_market_snapshot(self._incoming_hop())
@@ -1661,8 +1663,9 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 "ok": True, "schema": "ce-dot/play-hub@1", "origin": "https://play.ce-net.com",
                 "games_count": len(_all_games(st)), "publishers_supported": ["steam", "itch", "epic", "gog", "mobile", "web", "federated"],
                 "music_hub": "https://music.ce-net.com", "mcp_url": "https://play.ce-net.com/play-api/mcp",
-                "public_mcp_url": "https://play.ce-net.com/mcp",
-                "capability_manifest": "https://play.ce-net.com/.well-known/ce-capability.json",
+                "public_mcp_url": "https://play.ce-net.com/play-api/mcp",
+                "mesh_mcp_url": "ce://games/mcp",
+                "capability_manifest": "https://play.ce-net.com/play-api/capability.json",
                 "market_uri": "ce://market",
                 "games_uri": "ce://games",
                 "aggregator_chain": _aggregator_chain(),
@@ -1738,7 +1741,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 "market_game_items": market_games,
             })
             return
-        if parsed.path == "/mcp":
+        if parsed.path in ("/mcp", "/play-api/mcp"):
             snap = _get_market_snapshot(self._incoming_hop())
             self._send_json({
                 "ok": True,
@@ -1747,7 +1750,8 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 "protocolVersion": "2024-11-05",
                 "transport": "streamable-http",
                 "mode": "read-only-public",
-                "endpoint": "https://play.ce-net.com/mcp",
+                "endpoint": "https://play.ce-net.com/play-api/mcp",
+                "mesh_endpoint": "ce://games/mcp",
                 "market_uri": "ce://market",
                 "games_uri": "ce://games",
                 "aggregator_chain": snap["aggregator_chain"],
@@ -1844,7 +1848,7 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
             })
             return
 
-        if parsed.path == "/mcp":
+        if parsed.path in ("/mcp", "/play-api/mcp"):
             rpc_id = payload.get("id")
             method = str(payload.get("method") or "").strip()
             params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
@@ -2110,65 +2114,6 @@ class PlayHubHandler(SimpleHTTPRequestHandler):
                 st["peers"] = [p for p in st["peers"] if p.get("id") != pid] + [peer]
                 _save_state(st)
             self._send_json({"ok": True, "peer": peer})
-            return
-
-        if parsed.path == "/play-api/mcp":
-            rpc_id = payload.get("id")
-            method = str(payload.get("method") or "")
-            params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
-            if method == "initialize":
-                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {
-                    "protocolVersion": str(params.get("protocolVersion") or "2024-11-05"),
-                    "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "ce-play-publisher-mcp", "version": "1.0.0", "websiteUrl": "https://play.ce-net.com"},
-                }})
-                return
-            if method == "tools/list":
-                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {"tools": [
-                    {"name": "list_games", "description": "List all free open-source games & entertainment on play.ce-net.com", "inputSchema": {"type": "object", "properties": {}}},
-                    {"name": "publish_game", "description": "Publish any open-source HTTPS game live to play.ce-net.com", "inputSchema": {"type": "object", "required": ["title"], "properties": {"title": {"type": "string"}, "play_url": {"type": "string"}, "github_url": {"type": "string"}, "license": {"type": "string"}, "author": {"type": "string"}}}},
-                    {"name": "export_publisher_bundle", "description": "Generate multi-publisher manifests (Steam VDF, itch.io butler, Epic BPT, GOG, Mobile, Federated + ce-net attribution)", "inputSchema": {"type": "object", "properties": {"game_id": {"type": "string"}, "publisher": {"type": "string"}}}},
-                    {"name": "get_starter_guide", "description": "Fetch play.ce-net.com llms.txt onboarding guide, SKILL.md install command & starter zip API", "inputSchema": {"type": "object", "properties": {}}},
-                ] + _PUBLIC_MCP_TOOLS}})
-                return
-            if method == "tools/call":
-                tn = params.get("name")
-                ta = params.get("arguments") or {}
-                with _LOCK:
-                    st = _load_state()
-                if tn in ("list_games", "play.list_games"):
-                    gl = [_enrich_game(g) for g in _all_games(st)]
-                    res = {"ok": True, "count": len(gl), "aggregator_chain": _aggregator_chain(), "market_uri": "ce://market", "games": gl}
-                elif tn == "market.search":
-                    snap = _get_market_snapshot(self._incoming_hop())
-                    filtered = _filter_market_items(snap["items"], kind=str(ta.get("kind") or ""), q=str(ta.get("q") or ""), currency=str(ta.get("currency") or ""), vertical=str(ta.get("vertical") or ""))
-                    res = {"ok": True, "uri": "ce://market", "aggregator_chain": snap["aggregator_chain"], "count": len(filtered), "items": filtered}
-                elif tn == "market.bundles":
-                    snap = _get_market_snapshot(self._incoming_hop())
-                    res = {"ok": True, "uri": "ce://market", "aggregator_chain": snap["aggregator_chain"], "count": len(snap["bundles"]), "bundles": snap["bundles"]}
-                elif tn == "market.status":
-                    snap = _get_market_snapshot(self._incoming_hop())
-                    res = self._market_status_payload(st, snap)
-                elif tn == "export_publisher_bundle":
-                    g = next((x for x in _all_games(st) if x["id"] == ta.get("game_id")), _all_games(st)[0])
-                    res = generate_publisher_bundle(g, str(ta.get("publisher") or "all"), ta)
-                elif tn == "get_starter_guide":
-                    res = {
-                        "ok": True,
-                        "llms_txt": "https://play.ce-net.com/llms.txt",
-                        "llms_full_txt": "https://play.ce-net.com/llms-full.txt",
-                        "skill_md": "https://play.ce-net.com/skills/ce-game-builder/SKILL.md",
-                        "starter_zip_endpoint": "POST https://play.ce-net.com/play-api/download_game_starter_zip",
-                        "harmony_mcp": "https://music.ce-net.com/mcp",
-                        "market_uri": "ce://market",
-                        "public_mcp": "https://play.ce-net.com/mcp",
-                        "aggregator_chain": _aggregator_chain(),
-                    }
-                else:
-                    res = {"ok": False, "error": f"Unknown tool: {tn}"}
-                self._send_json({"jsonrpc": "2.0", "id": rpc_id, "result": {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "structuredContent": res}})
-                return
-            self._send_json({"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32601, "message": f"Unknown method: {method}"}})
             return
 
         self.send_error(404, "Not found")

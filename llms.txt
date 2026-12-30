@@ -6,11 +6,11 @@
 > Every game on https://play.ce-net.com is free and open source. The ce-net games (Emberwild, The Dungeon v0.5.0, Spacegame, Ridgeworks, Everbrick, Replicate, Voxel Seas) may also be sold on Steam, itch.io, Epic, GOG, `ce://market`, or any app store if you credit and link `ce-net` (https://ce-net.com), `play.ce-net.com`, and `Harmony` (https://music.ce-net.com).
 
 ## Instant AI Onboarding (MCP + Capabilities + Agent Skills)
-- **Public Play & `ce://market` MCP (Read-Only, Fail-Closed):** `https://play.ce-net.com/mcp`
+- **Public Play & `ce://market` MCP (Read-Only, Fail-Closed — LIVE Public HTTPS NOW):** `https://play.ce-net.com/play-api/mcp`
+  - **Private PQC Mesh MCP:** `ce://games/mcp`
   - Allowed tools: `play.list_games`, `market.search`, `market.bundles`, `market.status`
   - Any mutating, payout, escrow, delete, external-send, or `OrgInternal` call returns HTTP `403 Forbidden`.
-- **Game Publisher & Starter MCP:** `https://play.ce-net.com/play-api/mcp`
-- **Capability Manifest (`CE-PIPELINE-STD-1.0`):** `https://play.ce-net.com/.well-known/ce-capability.json`
+- **Capability Manifest (`CE-PIPELINE-STD-1.0` — LIVE Public HTTPS NOW):** `https://play.ce-net.com/play-api/capability.json` (and `ce://games/.well-known/ce-capability.json` on the private mesh)
 - **Live Harmony Music & Audio MCP (25 tools):** `https://music.ce-net.com/mcp`
 - **CE-Net Public MCP:** `https://ce-net.com/mcp`
 - **Install the CE Game Builder Agent Skill (1 command):**
@@ -21,8 +21,7 @@
   ```json
   {
     "mcpServers": {
-      "ce-play-market": { "url": "https://play.ce-net.com/mcp", "transport": "streamable-http" },
-      "ce-play-games": { "url": "https://play.ce-net.com/play-api/mcp", "transport": "streamable-http" },
+      "ce-play-market": { "url": "https://play.ce-net.com/play-api/mcp", "transport": "streamable-http" },
       "harmony-music": { "url": "https://music.ce-net.com/mcp", "transport": "streamable-http" }
     }
   }
@@ -48,8 +47,8 @@
 - `GET /play-api/market/catalog?kind=&q=&currency=&vertical=` — Public `ce://market` items (`PublicOpenSource` / `PublicCommercial` only).
 - `GET /play-api/market/bundles?q=` — Public 1-click starter bundles from `ce://market`.
 - `GET /api/games` — `ce://games` capability aggregator view (depends on `ce://market`).
-- `GET /.well-known/ce-capability.json` — `CE-PIPELINE-STD-1.0` & `TRANA-CAP-CONTENT-1.0` machine manifest.
-- `GET /mcp` & `POST /mcp` — Read-only public MCP discovery and JSON-RPC 2.0 endpoint.
+- `GET /play-api/capability.json` — `CE-PIPELINE-STD-1.0` & `TRANA-CAP-CONTENT-1.0` machine manifest (live public HTTPS; also `ce://games/.well-known/ce-capability.json`).
+- `GET /play-api/mcp` & `POST /play-api/mcp` — Read-only public MCP discovery and JSON-RPC 2.0 endpoint (live public HTTPS; private PQC mesh: `ce://games/mcp`).
 - `POST /play-api/publish_game` — Publish any open-source HTTPS game live to `play.ce-net.com`.
 - `POST /play-api/download_game_starter_zip` — Download a runnable game starter `.ZIP` pre-wired with Harmony audio, `.mcp.json`, and `SKILL.md`.
 - `POST /play-api/export_publisher_bundle` / `POST /play-api/download_publisher_zip` — Export Steam VDF, itch.io `butler`, Epic BPT, GOG, Tauri/Electron, Mobile PWA & Federated `.cell/` bundles.

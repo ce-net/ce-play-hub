@@ -10,28 +10,28 @@
 - **Visibility Boundary:** Only items with `visibility in ("PublicOpenSource", "PublicCommercial")` and empty `org_id`/`owner_device_id` pass through to `play.ce-net.com`. Internal capabilities (`foreman`, `accounting`, `ocean-core`, `memory`, `ceo-radar`, etc.), loopback URLs, personal filesystem paths, and secrets are stripped fail-closed.
 - **Passkey Locks (`ce://approve`):** `Pay`, `SignLegal`, `PermanentDelete`, and `ExternalSend` are hardware-passkey locked. Read-only `POST /mcp` returns HTTP `403 Forbidden` on any mutating, payout, escrow, or private/OrgInternal tool call.
 
-## 3. Public Read-Only MCP (`https://play.ce-net.com/mcp`)
-### Discover Tools (`GET /mcp` or JSON-RPC `tools/list`)
+## 3. Public Read-Only MCP (`https://play.ce-net.com/play-api/mcp` & Private Mesh `ce://games/mcp`)
+### Discover Tools (`GET /play-api/mcp` or JSON-RPC `tools/list`)
 ```bash
-curl -sSL -X POST https://play.ce-net.com/mcp \
+curl -sSL -X POST https://play.ce-net.com/play-api/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 ### Call `market.search`
 ```bash
-curl -sSL -X POST https://play.ce-net.com/mcp \
+curl -sSL -X POST https://play.ce-net.com/play-api/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"market.search","arguments":{"q":"compute","currency":"USD"}}}'
 ```
 ### Call `play.list_games`, `market.bundles`, or `market.status`
 ```bash
-curl -sSL -X POST https://play.ce-net.com/mcp \
+curl -sSL -X POST https://play.ce-net.com/play-api/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"market.status","arguments":{}}}'
 ```
 
 ## 4. `ce://market` REST & Capability Discovery Endpoints
-- `GET https://play.ce-net.com/.well-known/ce-capability.json` — `CE-PIPELINE-STD-1.0` manifest with `depends_on`, `recursive_chain`, `featured_capabilities`, and `passkey_locks`.
+- `GET https://play.ce-net.com/play-api/capability.json` (live public HTTPS) & `ce://games/.well-known/ce-capability.json` (private mesh) — `CE-PIPELINE-STD-1.0` manifest with `depends_on`, `recursive_chain`, `featured_capabilities`, and `passkey_locks`.
 - `GET https://play.ce-net.com/play-api/market/status` — Live recursive aggregator status and vertical counts (`games_apps`, `repos_cells`, `agents_compute`, `factories_logistics`).
 - `GET https://play.ce-net.com/play-api/market/catalog?kind=Compute&q=gpu&currency=USD&vertical=agents_compute` — Filtered public items.
 - `GET https://play.ce-net.com/play-api/market/bundles` — Public 1-click starter bundles (`ce-net-games-creator-pack`, `ce-net-mac-core`, `ce-net-linux-worker`, `ce-net-ai-learn-pack`, `ce-net-builder-devops`, `ce-net-commerce-factory`).

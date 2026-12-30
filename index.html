@@ -11,7 +11,7 @@
 <meta property="og:image" content="https://play.ce-net.com/play-static/screenshots/emberwild-1.webp">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5a524'/%3E%3Cpath d='M11 7l14 9-14 9z' fill='%23090909'/%3E%3C/svg%3E">
 <link rel="alternate" type="text/plain" title="Guide for AI agents" href="/llms.txt">
-<link rel="alternate" type="application/json" title="CE-Net Capability Manifest" href="/.well-known/ce-capability.json">
+<link rel="alternate" type="application/json" title="CE-Net Capability Manifest" href="/play-api/capability.json">
 <link rel="preload" as="font" type="font/woff2" href="/play-static/assets/anybody.woff2" crossorigin>
 <link rel="stylesheet" href="/play-static/assets/site.css">
 </head>
@@ -42,7 +42,7 @@
   <a class="opt txt" href="/llms.txt">Developers</a>
 </header>
 
-<main id="root"><p class="page" role="status">Loading the library…</p></main>
+<main id="root"><h1 class="sr">play.ce-net.com · Open Entertainment and Apps</h1><p class="page" role="status">Loading the library…</p></main>
 
 <footer id="for-ai-agents">
   <h2>For AI agents and developers · Recursive <code>play.ce-net.com → ce://games → ce://market</code></h2>
@@ -51,9 +51,9 @@
     <div>
       <h3>MCP servers &amp; Capabilities</h3>
       <ul>
-        <li>Public Play &amp; Market MCP (read-only): <code>https://play.ce-net.com/mcp</code></li>
-        <li>Game Publisher MCP: <code>https://play.ce-net.com/play-api/mcp</code></li>
-        <li>Capability Manifest: <code>https://play.ce-net.com/.well-known/ce-capability.json</code></li>
+        <li>Public Play &amp; Market MCP (read-only, live HTTPS): <code>https://play.ce-net.com/play-api/mcp</code></li>
+        <li>Private PQC Mesh MCP: <code>ce://games/mcp</code></li>
+        <li>Capability Manifest (live HTTPS): <code>https://play.ce-net.com/play-api/capability.json</code></li>
         <li>Harmony audio: <code>https://music.ce-net.com/mcp</code></li>
         <li>ce-net: <code>https://ce-net.com/mcp</code>, signed in: <code>https://ce-net.com/mcp/account</code></li>
         <li>Skill: <code>https://play.ce-net.com/skills/ce-game-builder/SKILL.md</code></li>
@@ -75,15 +75,15 @@
   <nav aria-label="More">
     <a href="https://github.com/ce-net/ce-play-hub">Source of this site</a>
     <a href="/llms.txt">llms.txt</a><a href="/llms-full.txt">llms-full.txt</a>
-    <a href="/.well-known/ce-capability.json">ce-capability.json</a>
+    <a href="/play-api/capability.json">capability.json</a>
     <a href="/.well-known/ce-play.json">ce-play.json</a>
-    <a href="/mcp">Public MCP</a>
+    <a href="/play-api/mcp">Public MCP</a>
     <a href="/skills/ce-game-builder/SKILL.md">SKILL.md</a>
     <a href="https://ce-net.com/mcp">ce-net MCP</a><a href="https://ce-net.com/llms.txt">ce-net llms.txt</a>
     <a href="https://ce-net.com/agents.txt">agents.txt</a><a href="https://ce-net.com/">ce-net.com</a>
     <button class="link" id="siteReport" style="padding:8px 0">Report a problem</button>
   </nav>
-  <script type="application/ld+json" id="ce-agent-spec">{"@context":"https://schema.org","@type":"WebApplication","name":"play.ce-net.com — Open-Source Games & ce://market Aggregator","url":"https://play.ce-net.com/","description":"Open-source browser games marketplace and recursive public edge connected via play.ce-net.com -> ce://games -> ce://market with read-only public MCP and CE-SCOPE-20 security.","aiAgentInterface":{"aggregatorChain":["play.ce-net.com","ce://games","ce://market"],"mcpEndpoints":{"publicPlayMarket":"https://play.ce-net.com/mcp","playHub":"https://play.ce-net.com/play-api/mcp","harmonyAudio":"https://music.ce-net.com/mcp","ceNetPublic":"https://ce-net.com/mcp","ceNetAccount":"https://ce-net.com/mcp/account"},"restEndpoints":[{"method":"GET","path":"/play-api/list_games"},{"method":"GET","path":"/play-api/market/status"},{"method":"GET","path":"/play-api/market/catalog"},{"method":"GET","path":"/play-api/market/bundles"},{"method":"GET","path":"/api/games"},{"method":"GET","path":"/.well-known/ce-capability.json"},{"method":"POST","path":"/play-api/publish_game"},{"method":"POST","path":"/play-api/download_game_starter_zip"},{"method":"POST","path":"/play-api/export_publisher_bundle"},{"method":"POST","path":"/play-api/register_peer","requiresAdmin":true}],"skillUrl":"https://play.ce-net.com/skills/ce-game-builder/SKILL.md","cliInstall":"claude mcp add --transport http ce-play-market https://play.ce-net.com/mcp","discovery":{"capability_manifest":"https://play.ce-net.com/.well-known/ce-capability.json","llms_txt":"https://play.ce-net.com/llms.txt","llms_full_txt":"https://play.ce-net.com/llms-full.txt","ce_net_llms_txt":"https://ce-net.com/llms.txt","ce_net_agents_txt":"https://ce-net.com/agents.txt"}}}</script>
+  <script type="application/ld+json" id="ce-agent-spec">{"@context":"https://schema.org","@type":"WebApplication","name":"play.ce-net.com — Open-Source Games & ce://market Aggregator","url":"https://play.ce-net.com/","description":"Open-source browser games marketplace and recursive public edge connected via play.ce-net.com -> ce://games -> ce://market with read-only public MCP and CE-SCOPE-20 security.","aiAgentInterface":{"aggregatorChain":["play.ce-net.com","ce://games","ce://market"],"mcpEndpoints":{"publicPlayMarket":"https://play.ce-net.com/play-api/mcp","privateMeshGames":"ce://games/mcp","harmonyAudio":"https://music.ce-net.com/mcp","ceNetPublic":"https://ce-net.com/mcp","ceNetAccount":"https://ce-net.com/mcp/account"},"restEndpoints":[{"method":"GET","path":"/play-api/list_games"},{"method":"GET","path":"/play-api/market/status"},{"method":"GET","path":"/play-api/market/catalog"},{"method":"GET","path":"/play-api/market/bundles"},{"method":"GET","path":"/play-api/capability.json"},{"method":"GET","path":"/play-api/mcp"},{"method":"POST","path":"/play-api/mcp"},{"method":"GET","path":"/api/games"},{"method":"POST","path":"/play-api/publish_game"},{"method":"POST","path":"/play-api/download_game_starter_zip"},{"method":"POST","path":"/play-api/export_publisher_bundle"},{"method":"POST","path":"/play-api/register_peer","requiresAdmin":true}],"skillUrl":"https://play.ce-net.com/skills/ce-game-builder/SKILL.md","cliInstall":"claude mcp add --transport http ce-play-market https://play.ce-net.com/play-api/mcp","discovery":{"capability_manifest":"https://play.ce-net.com/play-api/capability.json","llms_txt":"https://play.ce-net.com/llms.txt","llms_full_txt":"https://play.ce-net.com/llms-full.txt","ce_net_llms_txt":"https://ce-net.com/llms.txt","ce_net_agents_txt":"https://ce-net.com/agents.txt"}}}</script>
 </footer>
 
 <dialog id="sheet" aria-label="Game details"></dialog>

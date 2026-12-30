@@ -205,11 +205,13 @@ async function marketIntegration() {
     assert.deepEqual(buns.json.bundles.map(b => b.id), ['ce-net-games-creator-pack']);
     assert.ok(!buns.json.bundles[0].packages.includes('foreman'));
 
-    const cap = await req(edgeNode.base, '/.well-known/ce-capability.json');
-    assert.equal(cap.status, 200);
-    assertNoLeaks(cap.raw);
-    assert.equal(cap.json.standard, 'CE-PIPELINE-STD-1.0');
-    assert.deepEqual(cap.json.recursive_chain, ['play.ce-net.com', 'ce://games', 'ce://market']);
+    for (const capPath of ['/.well-known/ce-capability.json', '/play-api/capability.json']) {
+      const cap = await req(edgeNode.base, capPath);
+      assert.equal(cap.status, 200);
+      assertNoLeaks(cap.raw);
+      assert.equal(cap.json.standard, 'CE-PIPELINE-STD-1.0');
+      assert.deepEqual(cap.json.recursive_chain, ['play.ce-net.com', 'ce://games', 'ce://market']);
+    }
 
     const gcap = await req(gamesNode.base, '/.well-known/ce-capability.json');
     assert.equal(gcap.status, 200);
@@ -226,35 +228,37 @@ async function marketIntegration() {
     assert.equal(dungeon.market_url, 'ce://market/items/game-the-dungeon');
     assert.equal(dungeon.trust_verified, true);
 
-    const mcpGet = await req(edgeNode.base, '/mcp');
-    assert.equal(mcpGet.status, 200);
-    assertNoLeaks(mcpGet.raw);
-    assert.equal(mcpGet.json.mode, 'read-only-public');
+    for (const mcpPath of ['/mcp', '/play-api/mcp']) {
+      const mcpGet = await req(edgeNode.base, mcpPath);
+      assert.equal(mcpGet.status, 200);
+      assertNoLeaks(mcpGet.raw);
+      assert.equal(mcpGet.json.mode, 'read-only-public');
 
-    for (const body of [
-      {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2024-11-05'}},
-      {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}},
-      {jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'play.list_games', arguments: {q: 'dungeon'}}},
-      {jsonrpc: '2.0', id: 4, method: 'tools/call', params: {name: 'market.search', arguments: {kind: 'Factory'}}},
-      {jsonrpc: '2.0', id: 5, method: 'tools/call', params: {name: 'market.bundles', arguments: {}}},
-      {jsonrpc: '2.0', id: 6, method: 'tools/call', params: {name: 'market.status', arguments: {}}},
-    ]) {
-      const r = await req(edgeNode.base, '/mcp', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-      assert.equal(r.status, 200);
-      assertNoLeaks(r.raw);
-    }
+      for (const body of [
+        {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2024-11-05'}},
+        {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}},
+        {jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'play.list_games', arguments: {q: 'dungeon'}}},
+        {jsonrpc: '2.0', id: 4, method: 'tools/call', params: {name: 'market.search', arguments: {kind: 'Factory'}}},
+        {jsonrpc: '2.0', id: 5, method: 'tools/call', params: {name: 'market.bundles', arguments: {}}},
+        {jsonrpc: '2.0', id: 6, method: 'tools/call', params: {name: 'market.status', arguments: {}}},
+      ]) {
+        const r = await req(edgeNode.base, mcpPath, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+        assert.equal(r.status, 200);
+        assertNoLeaks(r.raw);
+      }
 
-    for (const denied of [
-      {jsonrpc: '2.0', id: 10, method: 'tools/call', params: {name: 'publish_game', arguments: {title: 'Evil'}}},
-      {jsonrpc: '2.0', id: 11, method: 'tools/call', params: {name: 'register_peer', arguments: {}}},
-      {jsonrpc: '2.0', id: 12, method: 'tools/call', params: {name: 'market.payout', arguments: {amount: 999}}},
-      {jsonrpc: '2.0', id: 13, method: 'tools/call', params: {name: 'escrow.release', arguments: {}}},
-      {jsonrpc: '2.0', id: 14, method: 'tools/call', params: {name: 'market.search', arguments: {q: 'OrgInternal'}}},
-      {jsonrpc: '2.0', id: 15, method: 'tools/call', params: {name: 'market.search', arguments: {include_org: true}}},
-    ]) {
-      const r = await req(edgeNode.base, '/mcp', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(denied)});
-      assert.equal(r.status, 403, 'Expected fail-closed 403 for ' + denied.params.name);
-      assertNoLeaks(r.raw);
+      for (const denied of [
+        {jsonrpc: '2.0', id: 10, method: 'tools/call', params: {name: 'publish_game', arguments: {title: 'Evil'}}},
+        {jsonrpc: '2.0', id: 11, method: 'tools/call', params: {name: 'register_peer', arguments: {}}},
+        {jsonrpc: '2.0', id: 12, method: 'tools/call', params: {name: 'market.payout', arguments: {amount: 999}}},
+        {jsonrpc: '2.0', id: 13, method: 'tools/call', params: {name: 'escrow.release', arguments: {}}},
+        {jsonrpc: '2.0', id: 14, method: 'tools/call', params: {name: 'market.search', arguments: {q: 'OrgInternal'}}},
+        {jsonrpc: '2.0', id: 15, method: 'tools/call', params: {name: 'market.search', arguments: {include_org: true}}},
+      ]) {
+        const r = await req(edgeNode.base, mcpPath, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(denied)});
+        assert.equal(r.status, 403, 'Expected fail-closed 403 on ' + mcpPath + ' for ' + denied.params.name);
+        assertNoLeaks(r.raw);
+      }
     }
 
     // Fail-closed offline fallback test
